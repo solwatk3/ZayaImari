@@ -11,9 +11,10 @@ _Last updated: 2026-11-29_
 - [x] Switched from venv/pip to uv (`pyproject.toml` + `uv.lock`)
 - [x] First full backtest run (2021 to Nov 2026, QQQ and SPY)
 - [x] Tidied folders: placeholders grouped in `bot/`, progress and log moved to `docs/`, VS Code hides clutter
+- [x] All changes committed and pushed to GitHub (2026-11-29)
 
 ## 🔄 In Progress
-- [ ] Commit tonight's changes to GitHub (`.env` loading, uv switch, project docs)
+- [ ] Nothing in progress
 
 ## ⏭️ Next
 - [ ] Pull 5-10 sample trades (winners and losers) and check them on TradingView with mentor: does the bot see the same setups she would?
