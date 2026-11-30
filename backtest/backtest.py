@@ -21,7 +21,8 @@ import pandas as pd
 import settings
 from strategy import Candle, SupplyDemandStrategy
 
-RESULTS_FOLDER = "results"
+# Always use the "results" folder next to this file, no matter where the bot is run from.
+RESULTS_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "results")
 
 
 @dataclass
@@ -53,13 +54,16 @@ def _to_time(text):
 
 def open_position(signal, candle, equity):
     """
-    Enter at the OPEN of the candle after the signal (the earliest
-    realistic fill), then work out how many shares to buy or sell.
+    Conservative entry: enter at the OPEN of the candle after the signal
+    (the earliest realistic fill).
+    Zone-edge entry: enter at the zone edge price the signal carries.
+    Then work out how many shares to buy or sell.
     Returns None if the trade cannot be taken.
     """
     is_long = signal.side == "long"
     slip = settings.SLIPPAGE_PER_SHARE
-    entry = candle.open + slip if is_long else candle.open - slip
+    base = signal.entry_price if signal.entry_price is not None else candle.open
+    entry = base + slip if is_long else base - slip
 
     # Risk per share = distance from entry to stop.
     risk_per_share = entry - signal.stop_price if is_long else signal.stop_price - entry
@@ -98,7 +102,7 @@ def _exit(position, shares, price):
     position.shares_left -= shares
 
 
-def manage_position(position, candle, force_close_time):
+def manage_position(position, candle, force_close_time, stop_only=False):
     """
     Check one candle against an open trade.
     Order of checks (cautious on purpose): force-close time, then stop,
@@ -122,6 +126,12 @@ def manage_position(position, candle, force_close_time):
             price = max(candle.open, position.stop_price)
         _exit(position, position.shares_left, price)
         return True
+
+    # On the candle a zone-edge order fills, we cannot tell if price hit a
+    # target before or after our fill, so (cautious on purpose) we only
+    # check the stop on that candle.
+    if stop_only:
+        return False
 
     # 3. Target 1: take part of the trade off, then protect the rest.
     if not position.target_1_hit:
@@ -211,7 +221,22 @@ def run_backtest(symbol, table):
         # C. Let the strategy see the finished candle.
         signal = strategy.on_candle(candle)
         if signal is not None and position is None:
-            pending_signal = signal
+            if signal.entry_price is None:
+                # Conservative entry: fill at the next candle's open (step A).
+                pending_signal = signal
+            else:
+                # Zone-edge entry: filled on THIS candle at the zone edge.
+                position = open_position(signal, candle, equity)
+                # Same-candle stop check: price may have run through the zone.
+                if position is not None and manage_position(
+                        position, candle, force_close_time, stop_only=True):
+                    record = trade_record(symbol, position, candle.time)
+                    trades.append(record)
+                    equity += record["profit"]
+                    position = None
+                    if equity <= shutoff_level:
+                        shutoff_date = candle.time.date()
+                        break
 
     return pd.DataFrame(trades), equity, shutoff_date
 

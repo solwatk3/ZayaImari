@@ -12,10 +12,13 @@ for paper trading and live trading.
 
 The 4 steps (buy example, sells are the mirror image):
   1. Find the trend: swing highs AND swing lows are both rising.
-  2. Break of structure: a candle closes above the latest swing high.
+  2. Break of structure: a STRONG candle closes above the latest swing high
+     (see BOS_MIN_BODY_RATIO in settings).
   3. Zone: the last red candle at the bottom of the move that broke
      structure. Wait for price to come back and tap it.
-  4. Conservative entry: after the tap, a green candle closes above the zone.
+  4. Entry (ENTRY_TYPE in settings):
+     "zone_edge"    - buy at the top of the zone the moment price touches it.
+     "conservative" - after the tap, a green candle closes above the zone.
 """
 
 from dataclasses import dataclass
@@ -42,6 +45,9 @@ class Signal:
     zone_low: float
     stop_price: float
     signal_time: object
+    # Price to fill at on THIS candle (zone-edge entry).
+    # None = fill at the next candle's open (conservative entry).
+    entry_price: float = None
 
 
 @dataclass
@@ -91,6 +97,14 @@ class SupplyDemandStrategy:
             self.current_day = today
             self.zone = None
             self.signals_today = 0
+            # Start fresh each morning: forget yesterday's candles and swings
+            # so no zone or break of structure is built from yesterday.
+            if settings.RESET_EACH_DAY:
+                self.candles = []
+                self.swing_highs = []
+                self.swing_lows = []
+                self.used_high_index = None
+                self.used_low_index = None
 
         self.candles.append(candle)
         index = len(self.candles) - 1
@@ -171,6 +185,11 @@ class SupplyDemandStrategy:
         candle = self.candles[index]
         direction = self.trend()
 
+        # A weak, crawling candle does not count as a break at all.
+        # The level stays unused, so a later strong candle can still break it.
+        if not self._is_strong_candle(index):
+            return
+
         # Bullish break: price goes above the latest unused swing high.
         if direction == "up" and self.swing_highs:
             level_index, level_price = self.swing_highs[-1]
@@ -188,6 +207,24 @@ class SupplyDemandStrategy:
                 self.used_low_index = level_index
                 if in_window:
                     self.zone = self._find_zone("short", level_index, index)
+
+    def _is_strong_candle(self, index):
+        """
+        True if this candle's body (open to close) is at least
+        BOS_MIN_BODY_RATIO times a normal candle's size, where "normal"
+        is the average high-to-low of the candles just before it.
+        """
+        if settings.BOS_MIN_BODY_RATIO <= 0:
+            return True  # check turned off
+
+        candle = self.candles[index]
+        earlier = self.candles[max(0, index - settings.BOS_AVG_CANDLES):index]
+        if not earlier:
+            return False  # nothing to compare against yet
+
+        normal_size = sum(c.high - c.low for c in earlier) / len(earlier)
+        body = abs(candle.close - candle.open)
+        return body >= settings.BOS_MIN_BODY_RATIO * normal_size
 
     # -----------------------------------------------------------
     # Step 3: find and mark the zone
@@ -232,6 +269,12 @@ class SupplyDemandStrategy:
         zone = self.zone
         is_long = zone.side == "long"
 
+        # Zone-edge entry: fill the moment price touches the zone.
+        # Checked BEFORE the "zone is dead" rule, because a real order
+        # waiting at the zone edge would already be filled on the touch.
+        if settings.ENTRY_TYPE == "zone_edge":
+            return self._zone_edge_entry(candle, zone, is_long)
+
         # The zone is dead if a candle closes all the way through it.
         if (is_long and candle.close < zone.low) or (not is_long and candle.close > zone.high):
             self.zone = None
@@ -266,3 +309,34 @@ class SupplyDemandStrategy:
         self.signals_today += 1
         return Signal(side=zone.side, zone_high=zone.high, zone_low=zone.low,
                       stop_price=stop, signal_time=candle.time)
+
+    def _zone_edge_entry(self, candle, zone, is_long):
+        """
+        Zone-edge entry (ENTRY_TYPE = "zone_edge").
+        Buys fill at the TOP of a demand zone, sells at the BOTTOM of a
+        supply zone, on the first candle that touches it.
+        If the candle opened already past the edge (a gap), we fill at
+        the open instead, since that is the first price we could get.
+        """
+        if is_long:
+            touched = candle.low <= zone.high
+            entry = min(candle.open, zone.high)
+            stop = zone.low - settings.STOP_BUFFER
+        else:
+            touched = candle.high >= zone.low
+            entry = max(candle.open, zone.low)
+            stop = zone.high + settings.STOP_BUFFER
+
+        if not touched:
+            return None
+
+        # Used up either way: one touch, one chance.
+        self.zone = None
+
+        # Price opened beyond the stop, so the setup is already broken.
+        if (is_long and entry <= stop) or (not is_long and entry >= stop):
+            return None
+
+        self.signals_today += 1
+        return Signal(side=zone.side, zone_high=zone.high, zone_low=zone.low,
+                      stop_price=stop, signal_time=candle.time, entry_price=entry)

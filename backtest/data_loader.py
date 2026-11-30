@@ -21,7 +21,8 @@ import settings
 # (one level up from this backtest folder).
 load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".env"))
 
-DATA_FOLDER = "data"
+# Always use the "data" folder next to this file, no matter where the bot is run from.
+DATA_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 
 # Regular US market hours in Central Time (8:30 AM to 3:00 PM).
 MARKET_OPEN = time(8, 30)

@@ -53,13 +53,31 @@ SWING_STRENGTH = 3
 # of structure. False = a wick poking through is enough.
 BOS_REQUIRES_CLOSE = True
 
+# A break of structure only counts if the breaking candle is a real push.
+# Its body (open to close) must be at least this fraction of a normal
+# candle's size (the average high-to-low of the last BOS_AVG_CANDLES candles).
+# 0.5 = at least half a normal candle. 0 = turn this check off (old behavior).
+# PLACEHOLDER: confirm with mentor what a "strong" break looks like.
+BOS_MIN_BODY_RATIO = 0.5
+BOS_AVG_CANDLES = 20
+
+# True = forget yesterday's swing highs, swing lows and zones at the start
+# of each day, so every zone is built from today's candles only.
+# False = old behavior (yesterday's swings carry over).
+RESET_EACH_DAY = True
+
 # True = only take A+ setups (no candle closes inside the zone after the tap).
 # False = allow candles to close inside the zone, as long as the zone holds.
 A_PLUS_ONLY = True
 
-# Entry type. Only "conservative" is built for now:
-# wait for a candle to close in our direction, out of the zone.
-ENTRY_TYPE = "conservative"
+# Entry type:
+# "zone_edge"    = enter the moment price touches the zone. Buys fill at the
+#                  TOP of a demand zone, sells fill at the BOTTOM of a supply
+#                  zone (like a limit order waiting there). A_PLUS_ONLY does
+#                  not apply in this mode, because we are in on the touch.
+# "conservative" = old behavior: wait for a candle to close in our
+#                  direction, out of the zone, then enter at the next open.
+ENTRY_TYPE = "zone_edge"
 
 # ---------------------------------------------------------------
 # STOPS AND TARGETS
