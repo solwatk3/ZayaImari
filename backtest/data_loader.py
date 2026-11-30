@@ -4,16 +4,22 @@ data_loader.py
 Downloads past 5-minute candles from Alpaca and saves them to the
 "data" folder, so the next run loads instantly instead of downloading again.
 
-Your API keys are read from the Codespaces secrets
-ALPACA_API_KEY and ALPACA_SECRET_KEY. They are never written to a file.
+Your API keys are read from the private .env file in the main
+ZayaImari folder (ALPACA_API_KEY and ALPACA_SECRET_KEY).
+The .env file is listed in .gitignore, so it never goes to GitHub.
 """
 
 import os
 from datetime import datetime, timedelta, time
 
 import pandas as pd
+from dotenv import load_dotenv
 
 import settings
+
+# Load the API keys from the .env file in the main ZayaImari folder
+# (one level up from this backtest folder).
+load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".env"))
 
 DATA_FOLDER = "data"
 
@@ -41,7 +47,7 @@ def _download(symbol, start, end):
     key = os.getenv("ALPACA_API_KEY")
     secret = os.getenv("ALPACA_SECRET_KEY")
     if not key or not secret:
-        raise SystemExit("Alpaca keys not found. Check your Codespaces secrets.")
+        raise SystemExit("Alpaca keys not found. Check your .env file in the ZayaImari folder.")
 
     client = StockHistoricalDataClient(key, secret)
     feed = DataFeed.SIP if settings.DATA_FEED == "sip" else DataFeed.IEX

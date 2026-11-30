@@ -1,0 +1,32 @@
+# ZayaImari - Notes for Claude
+
+Read this file, `docs/progress.md`, and the latest entry in `docs/session-log.md` before starting work.
+
+## What this project is
+A Python trading bot that finds and trades a 5-minute supply-and-demand day trading setup on its own. Testing on Alpaca (QQQ/SPY) first, then moving to AMP Futures (NQ/ES).
+
+## Tech setup
+- Language: Python 3.15 (managed with **uv**)
+- Add an add-on: `uv add package-name`
+- Run the backtest: `cd backtest` then `uv run python backtest.py`
+- Set up on a new computer: `uv sync`
+- Alpaca PAPER keys live in `.env` in this folder (never committed to GitHub)
+- Terminal shortcut: `zaya` jumps here and turns on `.venv`
+
+## Folder map
+- `backtest/` - the working strategy and backtester (the real code lives here for now)
+  - `settings.py` - every number the bot uses; change settings here, not in the strategy
+  - `strategy.py` - the 4-step setup rules (trend, break of structure, zone tap, entry)
+  - `backtest.py` - replays past data and reports results to `results/`
+  - `data_loader.py` - downloads and caches price data from Alpaca
+- `bot/` - empty placeholder folders for the live bot (`broker`, `data_feed`, `risk`, `strategies`, `bot_logging`, `tests`)
+- `docs/` - `progress.md`, `session-log.md`, and `memory.md` (decisions)
+
+## Rules for this project
+- Explain things in plain English
+- Surgical edits only - change the minimum needed, never rewrite working code
+- Comment every function and non-obvious line (ASCII only, no em dashes)
+- Ask before installing anything, deleting anything, or pushing to GitHub
+- Give a commit message AND a commit description when work is ready to save
+- Do not tune settings over and over to make backtests look good (overfitting)
+- Nothing for this project goes on Sol's work laptop
