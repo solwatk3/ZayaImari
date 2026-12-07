@@ -8,7 +8,8 @@ Newest session at the top. Keep each entry short.
 - **Did:** Built the Zaya dashboard, modeled on the BookedUp dashboard: Results (stat tiles, balance chart, R by hour, R spread), Trades (filters, star + note, export to `docs/mentor-review.md`), Settings (form that edits only the changed values in `settings.py`), Run backtest (live log), Run history (what changed each run, warns after 5 tweaks in 7 days), Save to GitHub (push only if ticked and confirmed).
 - **How:** Python built-ins + pandas, no new installs. Chart.js 4.4.6 saved in `dashboard/vendor/`. Spotlight launcher in `zaya-launcher.applescript`.
 - **Noticed:** Every trade in the current results starts at 10:00 or later, even though the window opens at 8:30. Worth checking why (probably the bot needs today's swings to form first).
-- **Start next time with:** Build the Spotlight app, open Zaya, star 5-10 trades and make the mentor review list.
+- **Later same day:** Simpler charts (money vs break even, wins/losses by hour, how trades ended). Money chart click jumps to the trade. Clicking a trade opens a 5-minute candle chart of that day with zone, entry, stop, targets and exit. `backtest.py` now also saves `target_1`, `target_2`, `zone_high`, `zone_low` per trade (results unchanged).
+- **Start next time with:** Build the Spotlight app, open Zaya, run the backtest once (to save zones), star 5-10 trades and make the mentor review list.
 
 ---
 

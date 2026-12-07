@@ -100,6 +100,21 @@
   .star { border: none; background: none; font-size: 18px; padding: 2px 6px; color: #CFC8BD; }
   .star.on { color: var(--gold); }
   .star:hover { color: var(--gold); }
+  /* A trade opened from the money chart glows gold for a moment. */
+  tr td { transition: background 0.6s; }
+  tr.flash td { background: #FFF1C7; }
+  /* Trade rows open the candle chart when clicked. */
+  tr.clickable { cursor: pointer; }
+  tr.clickable:hover td { background: #FCF8EE; }
+  /* Wide pop-up for the candle chart. */
+  dialog.wide { width: 1040px; }
+  .tc-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+  .tc-head h3 { margin: 0; }
+  .tc-box { position: relative; height: 460px; margin-top: 10px; }
+  .tc-key { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; color: #444; margin-top: 10px; }
+  .tc-key i { display: inline-block; width: 22px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
+  .tc-key i.dash { border-top-style: dashed; }
+  .tc-key i.band { height: 10px; border: none; border-radius: 2px; }
 
   /* ---------- Results: stat tiles ---------- */
   .sym-head { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; margin-bottom: 12px; }
@@ -114,6 +129,9 @@
   .chart-box { position: relative; height: 320px; }
   .chart-box.short { height: 240px; }
   .legend { display: flex; gap: 16px; font-size: 13px; padding: 0 0 10px; }
+  /* One-line "how to read it" under each chart title. */
+  .how { margin: 0 0 14px; color: #444; font-size: 13px; line-height: 1.5; }
+  .big-line { font-weight: 600; margin-bottom: 8px; }
 
   /* ---------- Overfitting warning ---------- */
   .warnbox { background: #FFF4E0; border: 1px solid #F0D49A; border-radius: 10px; padding: 12px 16px; margin-bottom: 18px; line-height: 1.5; }
@@ -365,17 +383,30 @@
     });
     html += '</div></div>';
 
-    // Chart cards.
-    html += '<div class="card"><h2>Account balance after each trade</h2><div class="body">' +
-      '<div class="legend">' + syms.map(function (s) { return '<span><span class="swatch" style="background:' + symColor(s) + '"></span>' + esc(s) + '</span>'; }).join('') + '</div>' +
-      '<div class="chart-box"><canvas id="cEquity"></canvas></div></div></div>' +
+    // Chart cards. Each one starts with a one-line "how to read it".
+    html += '<div class="card"><h2>Did the money grow?</h2><div class="body">' +
+      '<p class="how">The line shows money made or lost since the start. Green area above the dashed line = making money. Red area below = losing money.</p>' +
+      '<div class="grid2">' + syms.map(function (sym, i) {
+        var s = D.results.symbols[sym];
+        var end = s.curve[s.curve.length - 1][1];
+        var start = end - s.profit;
+        return '<div><div class="big-line"><span class="swatch" style="background:' + symColor(sym) + '"></span>' + esc(sym) +
+          ': started with ' + money0(start) + ', now ' + money0(end) + '. <span class="' + (s.profit >= 0 ? 'win' : 'loss') + '">' +
+          (s.profit >= 0 ? 'Made ' : 'Lost ') + money0(Math.abs(s.profit)) + '</span></div>' +
+          '<div class="chart-box short"><canvas id="cEq' + i + '"></canvas></div></div>';
+      }).join('') + '</div></div></div>' +
       '<div class="grid2">' +
-      '<div class="card"><h2>Average R by hour the trade started <span class="count">Central Time</span></h2><div class="body"><div class="chart-box short"><canvas id="cHour"></canvas></div></div></div>' +
-      '<div class="card"><h2>How trades ended <span class="count">count of trades by R</span></h2><div class="body"><div class="chart-box short"><canvas id="cDist"></canvas></div></div></div>' +
+      '<div class="card"><h2>Wins and losses by time of day</h2><div class="body">' +
+      '<p class="how">Each hour has two bars: how many trades that started in that hour won, and how many lost. Times are Central.</p>' +
+      '<div class="legend"><span><span class="swatch" style="background:' + WON + '"></span>Won</span><span><span class="swatch" style="background:' + LOST + '"></span>Lost</span></div>' +
+      '<div class="chart-box short"><canvas id="cHour"></canvas></div></div></div>' +
+      '<div class="card"><h2>How trades ended</h2><div class="body">' +
+      '<p class="how">Every trade, grouped by how it finished. Longer bar = it happened more often.</p>' +
+      '<div class="chart-box short"><canvas id="cDist"></canvas></div></div></div>' +
       '</div>';
     box.innerHTML = html;
 
-    drawEquityChart(syms);
+    drawEquityCharts(syms);
     drawHourChart();
     drawDistChart();
   }
@@ -398,96 +429,163 @@
     };
   }
 
-  // Writes the symbol name at the end of each line, so color is not the only clue.
-  var endLabels = {
-    id: 'endLabels',
+  // Colors for won / lost (checked to be color-blind safe as a pair).
+  var WON = '#1F8A70', LOST = '#C0503A', EVEN = '#9A958C';
+
+  // Draws a dashed "Break even" line at $0 on the money charts.
+  var zeroLine = {
+    id: 'zeroLine',
     afterDatasetsDraw: function (chart) {
-      var ctx = chart.ctx;
-      chart.data.datasets.forEach(function (ds, i) {
-        var meta = chart.getDatasetMeta(i);
-        var last = meta.data[meta.data.length - 1];
-        if (!last) return;
-        ctx.save();
-        ctx.font = '600 12px -apple-system, sans-serif';
-        ctx.fillStyle = '#111111';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(ds.label, last.x + 6, last.y);
-        ctx.restore();
-      });
+      var y = chart.scales.y.getPixelForValue(0), a = chart.chartArea, ctx = chart.ctx;
+      ctx.save();
+      ctx.strokeStyle = '#6B6B6B'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
+      ctx.beginPath(); ctx.moveTo(a.left, y); ctx.lineTo(a.right, y); ctx.stroke();
+      ctx.setLineDash([]); ctx.fillStyle = '#6B6B6B'; ctx.font = '600 12px -apple-system, sans-serif';
+      ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
+      ctx.fillText('Break even', a.right, y - 4);
+      ctx.restore();
     }
   };
 
-  function drawEquityChart(syms) {
-    var o = baseOptions();
-    o.layout = { padding: { right: 44 } };
-    o.interaction = { mode: 'nearest', axis: 'x', intersect: false };
-    o.scales.x.type = 'linear';
-    o.scales.x.ticks.callback = function (v) { return new Date(v).getUTCFullYear(); };
-    // One tick on January 1 of each year in range.
-    o.scales.x.afterBuildTicks = function (axis) {
-      var ticks = [];
-      for (var y = new Date(axis.min).getUTCFullYear() + 1; Date.UTC(y, 0, 1) <= axis.max; y++) ticks.push({ value: Date.UTC(y, 0, 1) });
-      axis.ticks = ticks;
-    };
-    o.scales.y.ticks.callback = function (v) { return '$' + Math.round(v / 1000) + 'k'; };
-    o.plugins.tooltip.callbacks = {
-      title: function (items) { return new Date(items[0].parsed.x).toISOString().slice(0, 10); },
-      label: function (it) { return ' ' + it.dataset.label + ': ' + money(it.parsed.y); }
-    };
-    var datasets = syms.map(function (sym) {
-      return {
-        label: sym,
-        data: D.results.symbols[sym].curve.map(function (p) { return { x: Date.parse(p[0]), y: p[1] }; }),
-        borderColor: symColor(sym), backgroundColor: symColor(sym),
-        borderWidth: 2, pointRadius: 0, pointHoverRadius: 5, pointHoverBorderColor: '#FFFFFF', pointHoverBorderWidth: 2,
-        stepped: true
-      };
+  // Writes each bar's number next to it, so nobody has to read the axis.
+  // A dataset can give its own words in ds.valueText (one per bar).
+  var valueLabels = {
+    id: 'valueLabels',
+    afterDatasetsDraw: function (chart) {
+      var ctx = chart.ctx, flat = chart.options.indexAxis === 'y';
+      ctx.save();
+      ctx.font = '600 12px -apple-system, sans-serif'; ctx.fillStyle = '#111111';
+      chart.data.datasets.forEach(function (ds, i) {
+        chart.getDatasetMeta(i).data.forEach(function (bar, j) {
+          var text = ds.valueText ? ds.valueText[j] : String(ds.data[j]);
+          if (!text || ds.data[j] === 0) return;
+          if (flat) { ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, bar.x + 6, bar.y); }
+          else { ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText(text, bar.x, bar.y - 4); }
+        });
+      });
+      ctx.restore();
+    }
+  };
+
+  // One "money made or lost so far" chart per symbol, all on the same scale.
+  function drawEquityCharts(syms) {
+    var series = syms.map(function (sym) {
+      var s = D.results.symbols[sym];
+      var start = s.curve[s.curve.length - 1][1] - s.profit;
+      return s.curve.map(function (p) { return { x: Date.parse(p[0]), y: p[1] - start }; });
     });
-    charts.push(new Chart(document.getElementById('cEquity'), { type: 'line', data: { datasets: datasets }, options: o, plugins: [endLabels] }));
+    // Same top and bottom on every chart, so they can be compared fairly.
+    var all = [0].concat.apply([0], series.map(function (pts) { return pts.map(function (p) { return p.y; }); }));
+    var top = Math.max.apply(null, all), bottom = Math.min.apply(null, all);
+    var pad = Math.max(500, (top - bottom) * 0.1);
+
+    syms.forEach(function (sym, i) {
+      // This symbol's trades, in the same order as the points on its line.
+      var symTrades = D.results.trades.filter(function (t) { return t.symbol === sym; });
+      var o = baseOptions();
+      o.interaction = { mode: 'nearest', axis: 'x', intersect: false };
+      o.scales.x.type = 'linear';
+      o.scales.x.ticks.callback = function (v) { return new Date(v).getUTCFullYear(); };
+      // One tick on January 1 of each year in range.
+      o.scales.x.afterBuildTicks = function (axis) {
+        var ticks = [];
+        for (var y = new Date(axis.min).getUTCFullYear() + 1; Date.UTC(y, 0, 1) <= axis.max; y++) ticks.push({ value: Date.UTC(y, 0, 1) });
+        axis.ticks = ticks;
+      };
+      o.scales.y.min = Math.floor((bottom - pad) / 1000) * 1000;
+      o.scales.y.max = Math.ceil((top + pad) / 1000) * 1000;
+      o.scales.y.ticks.callback = function (v) { return (v > 0 ? '+' : v < 0 ? '-' : '') + '$' + Math.abs(v / 1000) + 'k'; };
+      o.plugins.tooltip.callbacks = {
+        title: function (items) { return new Date(items[0].parsed.x).toISOString().slice(0, 10); },
+        label: function (it) { var v = it.parsed.y; return ' ' + (v >= 0 ? 'Up ' : 'Down ') + money0(Math.abs(v)) + ' so far'; },
+        // Which trade this point is, and a reminder that it can be clicked.
+        footer: function (items) {
+          var t = symTrades[items[0].dataIndex];
+          return ['Trade ' + (items[0].dataIndex + 1) + ': ' + t.side + ', ' + signed(t.r) + ' R (' + money(t.profit) + ')', 'Click to see this trade'];
+        }
+      };
+      o.plugins.tooltip.footerColor = '#C9A227';
+      o.plugins.tooltip.displayColors = false;   // no color square (only one line per chart)
+      // Clicking anywhere on the chart opens the trade nearest to that spot.
+      o.onClick = function (evt, els, chart) {
+        var pts = chart.getElementsAtEventForMode(evt, 'nearest', { axis: 'x', intersect: false }, false);
+        if (pts.length) goToTrade(symTrades[pts[0].index].key);
+      };
+      // Pointing-hand cursor so it is clear the chart can be clicked.
+      o.onHover = function (evt, els, chart) { chart.canvas.style.cursor = els.length ? 'pointer' : 'default'; };
+      charts.push(new Chart(document.getElementById('cEq' + i), {
+        type: 'line',
+        data: { datasets: [{ label: sym, data: series[i], borderColor: '#111111', borderWidth: 2,
+          pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: symColor(sym), pointHoverBorderColor: '#FFFFFF', pointHoverBorderWidth: 2,
+          fill: { target: { value: 0 }, above: 'rgba(31,138,112,0.18)', below: 'rgba(192,80,58,0.18)' } }] },
+        options: o, plugins: [zeroLine]
+      }));
+    });
   }
 
+  // Two bars per hour: trades won and trades lost.
   function drawHourChart() {
     var hours = Object.keys(D.results.byHour);
+    var won = hours.map(function (h) { return D.results.byHour[h].won; });
+    var lost = hours.map(function (h) { return D.results.byHour[h].lost; });
     var o = baseOptions();
-    o.scales.y.ticks.callback = function (v) { return signed(v) + ' R'; };
-    // Show at least -0.5 to +0.5 R so small differences do not look huge.
-    o.scales.y.suggestedMin = -0.5;
-    o.scales.y.suggestedMax = 0.5;
+    o.layout = { padding: { top: 18 } };
+    o.scales.y.ticks.precision = 0;
+    o.scales.y.title = { display: true, text: 'number of trades', color: '#6B6B6B' };
+    o.scales.x.ticks.font = { size: 13, weight: '600' };
+    // Hours with no trades say so under the hour.
+    o.scales.x.ticks.callback = function (v, i) {
+      return D.results.byHour[hours[i]].trades ? hours[i] : [hours[i], '(no trades)'];
+    };
     o.plugins.tooltip.callbacks = {
-      label: function (it) { var h = D.results.byHour[it.label]; return ' ' + signed(h.avgR) + ' R avg over ' + h.trades + ' trades'; }
+      title: function (items) { return 'Trades that started at ' + items[0].label.split(',')[0]; },
+      label: function (it) { return ' ' + it.parsed.y + ' ' + it.dataset.label.toLowerCase(); }
     };
     charts.push(new Chart(document.getElementById('cHour'), {
       type: 'bar',
-      data: { labels: hours, datasets: [{ data: hours.map(function (h) { return D.results.byHour[h].avgR; }),
-        backgroundColor: '#A8841A', borderRadius: 4, borderSkipped: 'start', maxBarThickness: 48 }] },
-      options: o
+      data: { labels: hours, datasets: [
+        { label: 'Won', data: won, backgroundColor: WON, borderRadius: 4, borderSkipped: 'start', maxBarThickness: 40 },
+        { label: 'Lost', data: lost, backgroundColor: LOST, borderRadius: 4, borderSkipped: 'start', maxBarThickness: 40 }
+      ] },
+      options: o, plugins: [valueLabels]
     }));
   }
 
+  // Every trade sorted into a plain-English group by how it ended.
   function drawDistChart() {
-    // Group each trade's R into steps of 0.25 R.
-    var counts = {};
+    var groups = [
+      { name: 'Big win: hit both targets', color: WON, test: function (t) { return t.r >= 1.2; } },
+      { name: 'Small win: hit first target', color: WON, test: function (t) { return t.r > 0.05 && t.hitT1; } },
+      { name: 'Small win: closed early', color: WON, test: function (t) { return t.r > 0.05; } },
+      { name: 'Broke even', color: EVEN, test: function (t) { return t.r >= -0.05; } },
+      { name: 'Small loss: closed early', color: LOST, test: function (t) { return t.r > -0.9; } },
+      { name: 'Lost: price hit the stop', color: LOST, test: function () { return true; } }
+    ];
+    groups.forEach(function (g) { g.count = 0; });
+    // Each trade goes in the first group it fits (the list runs best to worst).
     D.results.trades.forEach(function (t) {
-      var b = Math.max(-1.5, Math.min(2.5, Math.round(t.r * 4) / 4));
-      counts[b] = (counts[b] || 0) + 1;
+      for (var i = 0; i < groups.length; i++) { if (groups[i].test(t)) { groups[i].count++; return; } }
     });
-    var labels = [], data = [];
-    for (var b = -1.5; b <= 2.5001; b += 0.25) {
-      var key = Math.round(b * 100) / 100;
-      labels.push(signed(key));
-      data.push(counts[key] || 0);
-    }
+    var total = D.results.trades.length;
+    groups = groups.filter(function (g) { return g.count > 0; });
+
     var o = baseOptions();
-    o.scales.x.ticks.autoSkip = true;
-    o.scales.y.ticks.precision = 0;
-    o.plugins.tooltip.callbacks = {
-      title: function (items) { return 'About ' + items[0].label + ' R'; },
-      label: function (it) { return ' ' + it.parsed.y + ' trades'; }
-    };
+    o.indexAxis = 'y';
+    o.layout = { padding: { right: 110 } };
+    o.scales.x.grid = { color: '#F0ECE6' };
+    o.scales.x.ticks.precision = 0;
+    o.scales.y.grid = { display: false };
+    o.scales.y.ticks.font = { size: 13 };
+    o.scales.y.ticks.color = '#111111';
+    o.plugins.tooltip.callbacks = { label: function (it) { return ' ' + it.parsed.x + ' trades'; } };
     charts.push(new Chart(document.getElementById('cDist'), {
       type: 'bar',
-      data: { labels: labels, datasets: [{ data: data, backgroundColor: '#4A4E8C', borderRadius: 4, borderSkipped: 'start', categoryPercentage: 0.9, barPercentage: 0.9 }] },
-      options: o
+      data: { labels: groups.map(function (g) { return g.name; }), datasets: [{
+        data: groups.map(function (g) { return g.count; }),
+        valueText: groups.map(function (g) { return g.count + ' trades (' + Math.round(g.count / total * 100) + '%)'; }),
+        backgroundColor: groups.map(function (g) { return g.color; }),
+        borderRadius: 4, borderSkipped: 'start', maxBarThickness: 30 }] },
+      options: o, plugins: [valueLabels]
     }));
   }
 
@@ -522,7 +620,8 @@
       '<th class="num">Profit</th><th class="num">R</th><th>Note</th></tr></thead><tbody>';
     rows.forEach(function (t) {
       var cls = t.profit > 0 ? 'win' : t.profit < 0 ? 'loss' : '';
-      html += '<tr><td><button class="star' + (t.star ? ' on' : '') + '" title="Star for mentor review" data-key="' + esc(t.key) + '" onclick="starClick(this.dataset.key)">' + (t.star ? '&#9733;' : '&#9734;') + '</button></td>' +
+      html += '<tr id="' + rowId(t.key) + '" class="clickable" title="Click to see the chart" data-key="' + esc(t.key) + '" onclick="openTradeChart(this.dataset.key)">' +
+        '<td><button class="star' + (t.star ? ' on' : '') + '" title="Star for mentor review" data-key="' + esc(t.key) + '" onclick="event.stopPropagation(); starClick(this.dataset.key)">' + (t.star ? '&#9733;' : '&#9734;') + '</button></td>' +
         '<td><span class="swatch" style="background:' + symColor(t.symbol) + '"></span>' + esc(t.symbol) + '</td>' +
         '<td>' + esc(t.side) + '</td><td class="mono">' + esc(t.entry) + '</td><td class="mono">' + esc(t.exit) + '</td>' +
         '<td class="num">' + t.entryPrice.toFixed(2) + '</td><td class="num">' + t.stopPrice.toFixed(2) + '</td><td class="num">' + t.exitPrice.toFixed(2) + '</td>' +
@@ -534,6 +633,25 @@
   }
 
   function findTrade(key) { return D.results.trades.filter(function (t) { return t.key === key; })[0]; }
+
+  // A trade's row id in the table, e.g. "QQQ 2021-02-12 10:40" -> "tr-QQQ-2021-02-12-10-40".
+  function rowId(key) { return 'tr-' + key.replace(/[^A-Za-z0-9]/g, '-'); }
+
+  // Opens the Trades tab on one trade: shows its symbol, scrolls to it, and highlights it.
+  function goToTrade(key) {
+    var t = findTrade(key);
+    if (!t) return;
+    document.getElementById('fSym').value = t.symbol;
+    document.getElementById('fRes').value = 'all';
+    document.getElementById('fStar').checked = false;
+    showTab('trades');
+    drawTrades();
+    var row = document.getElementById(rowId(key));
+    if (!row) return;
+    row.scrollIntoView({ block: 'center' });
+    row.classList.add('flash');
+    setTimeout(function () { row.classList.remove('flash'); }, 2500);
+  }
 
   // Star a trade (asks for an optional note), or un-star it.
   function starClick(key) {
@@ -557,6 +675,138 @@
   function exportReview() {
     api('exportReview').then(function (d) { showMsg('ok', d.message); load(); })
       .catch(function (e) { showMsg('err', e.message); });
+  }
+
+
+  // ---------- Trade candle chart (pop-up) ----------
+
+  var tradeChart = null;   // the open candle chart, removed when a new one opens
+
+  // Opens a 5-minute candle chart of the trade's day, with the zone,
+  // entry, stop, targets and exit marked.
+  function openTradeChart(key) {
+    var t = findTrade(key);
+    openDialog('<div class="empty">Loading the ' + esc(t.symbol) + ' chart for ' + esc(t.entry.slice(0, 10)) + '... (the first one takes a few seconds)</div>', true);
+    api('tradeChart', { key: key }).then(function (d) { drawTradeChart(d.trade, d.candles); })
+      .catch(function (e) { closeDialog(); showMsg('err', e.message); });
+  }
+
+  function drawTradeChart(t, candles) {
+    var won = t.profit > 0;
+    var when = new Date(t.entry.slice(0, 10) + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+    var hasZone = t.zoneHigh != null;
+    var line = function (color, dash) { return '<i' + (dash ? ' class="dash"' : '') + ' style="border-color:' + color + '"></i>'; };
+    openDialog(
+      '<div class="tc-head"><h3>' + esc(t.symbol) + ' ' + (t.side === 'long' ? 'buy (long)' : 'sell (short)') + ' &middot; ' + esc(when) + '</h3>' +
+      '<span class="' + (won ? 'win' : 'loss') + '">' + (won ? 'Made ' : 'Lost ') + money(Math.abs(t.profit)) + ' (' + signed(t.r) + ' R)</span></div>' +
+      '<div class="sub">Each bar is 5 minutes, Central Time. Green bar = price went up in those 5 minutes, red = went down. Hover a bar for its prices.</div>' +
+      (hasZone ? '' : '<div class="warnbox" style="margin:10px 0 0">This trade is from results made before zones were saved. Run the backtest once to see the zone and targets here.</div>') +
+      '<div class="tc-box"><canvas id="cTrade"></canvas></div>' +
+      '<div class="tc-key">' +
+        (hasZone ? '<span><i class="band" style="background:rgba(74,78,140,0.22)"></i>' + (t.side === 'long' ? 'Demand' : 'Supply') + ' zone the bot used</span>' : '') +
+        '<span>' + line('#111111') + 'Entry ' + t.entryPrice.toFixed(2) + ' at ' + esc(t.entry.slice(11)) + '</span>' +
+        '<span>' + line(LOST, true) + 'Stop ' + t.stopPrice.toFixed(2) + '</span>' +
+        (t.target1 != null ? '<span>' + line(WON, true) + 'Targets ' + t.target1.toFixed(2) + ' and ' + t.target2.toFixed(2) + '</span>' : '') +
+        '<span>&#9670; Exit ' + t.exitPrice.toFixed(2) + ' at ' + esc(t.exit) + '</span>' +
+      '</div>' +
+      '<div class="buttons"><button id="tcStar">' + (t.star ? '&#9733; Starred' : '&#9734; Star for mentor') + '</button>' +
+      '<button class="primary" onclick="closeDialog()">Close</button></div>', true);
+    document.getElementById('tcStar').onclick = function () { closeDialog(); if (!t.star) starClick(t.key); else api('star', { key: t.key, star: false }).then(load); };
+
+    if (tradeChart) tradeChart.destroy();
+    if (!candles.length) {
+      document.querySelector('.tc-box').innerHTML = '<div class="empty">No saved candles for this day.</div>';
+      return;
+    }
+
+    var labels = candles.map(function (c) { return c[0]; });
+    var up = candles.map(function (c) { return c[4] >= c[1]; });
+    // Price range: every candle plus every marked level, with a little room.
+    var levels = [t.entryPrice, t.stopPrice, t.exitPrice];
+    if (t.target1 != null) levels.push(t.target1, t.target2);
+    if (hasZone) levels.push(t.zoneHigh, t.zoneLow);
+    var lows = candles.map(function (c) { return c[3]; }).concat(levels);
+    var highs = candles.map(function (c) { return c[2]; }).concat(levels);
+    var lo = Math.min.apply(null, lows), hi = Math.max.apply(null, highs), pad = (hi - lo) * 0.06;
+
+    // Draws the zone band, the level lines, and the entry/exit markers.
+    var marks = {
+      id: 'tradeMarks',
+      beforeDatasetsDraw: function (chart) {
+        if (!hasZone) return;
+        var a = chart.chartArea, y = chart.scales.y, x = chart.scales.x, ctx = chart.ctx;
+        // Zone band, from the left edge up to the exit.
+        var xEnd = x.getPixelForValue(Math.max(0, labels.indexOf(t.exit)));
+        if (labels.indexOf(t.exit) < 0) xEnd = a.right;
+        ctx.save();
+        ctx.fillStyle = 'rgba(74,78,140,0.16)';
+        ctx.fillRect(a.left, y.getPixelForValue(t.zoneHigh), xEnd - a.left, y.getPixelForValue(t.zoneLow) - y.getPixelForValue(t.zoneHigh));
+        ctx.restore();
+      },
+      afterDatasetsDraw: function (chart) {
+        var a = chart.chartArea, y = chart.scales.y, x = chart.scales.x, ctx = chart.ctx;
+        ctx.save();
+        ctx.font = '600 11px -apple-system, sans-serif';
+        // A level line across the chart with its name on the right edge.
+        function level(price, color, dash, text) {
+          var py = y.getPixelForValue(price);
+          ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.setLineDash(dash ? [6, 4] : []);
+          ctx.beginPath(); ctx.moveTo(a.left, py); ctx.lineTo(a.right, py); ctx.stroke();
+          ctx.setLineDash([]); ctx.fillStyle = color; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+          ctx.fillText(text, a.right + 6, py);
+        }
+        level(t.stopPrice, LOST, true, 'Stop');
+        if (t.target1 != null) { level(t.target1, WON, true, 'Target 1'); level(t.target2, WON, true, 'Target 2'); }
+        level(t.entryPrice, '#111111', false, 'Entry');
+        // Entry and exit markers: a dot at the price, with the word above it.
+        function marker(time, price, text, fill) {
+          var i = labels.indexOf(time);
+          if (i < 0) return;
+          var px = x.getPixelForValue(i), py = y.getPixelForValue(price);
+          ctx.fillStyle = fill; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(px, py - 7); ctx.lineTo(px + 7, py); ctx.lineTo(px, py + 7); ctx.lineTo(px - 7, py); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#111111'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+          ctx.fillText(text, px, py - 10);
+        }
+        marker(t.entry.slice(11), t.entryPrice, 'Entry', '#C9A227');
+        marker(t.exit, t.exitPrice, 'Exit', '#111111');
+        if (hasZone) {
+          ctx.fillStyle = '#4A4E8C'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+          ctx.fillText('Zone', a.left + 4, y.getPixelForValue(t.zoneHigh) - 3);
+        }
+        ctx.restore();
+      }
+    };
+
+    var o = baseOptions();
+    o.layout = { padding: { right: 62, top: 10 } };
+    o.scales.x.stacked = false;
+    o.scales.x.ticks.maxTicksLimit = 14;
+    o.scales.y.min = lo - pad;
+    o.scales.y.max = hi + pad;
+    o.scales.y.ticks.callback = function (v) { return v.toFixed(2); };
+    o.interaction = { mode: 'index', intersect: false };
+    o.plugins.tooltip.displayColors = false;
+    o.plugins.tooltip.filter = function (it) { return it.datasetIndex === 1; };   // one box per candle
+    o.plugins.tooltip.callbacks = {
+      title: function (items) { return items[0].label; },
+      label: function (it) {
+        var c = candles[it.dataIndex];
+        return ['Open ' + c[1].toFixed(2) + '   High ' + c[2].toFixed(2), 'Low ' + c[3].toFixed(2) + '   Close ' + c[4].toFixed(2)];
+      }
+    };
+    tradeChart = new Chart(document.getElementById('cTrade'), {
+      type: 'bar',
+      data: { labels: labels, datasets: [
+        // Thin line from low to high (the wick).
+        { data: candles.map(function (c) { return [c[3], c[2]]; }), backgroundColor: '#6B6B6B', barThickness: 1.5, grouped: false },
+        // Thick part from open to close (the body). Green = closed higher.
+        { data: candles.map(function (c) { var a = Math.min(c[1], c[4]), b = Math.max(c[1], c[4]); return [a, b === a ? a + 0.005 : b]; }),
+          backgroundColor: up.map(function (u) { return u ? WON : LOST; }), barPercentage: 0.75, categoryPercentage: 1, grouped: false }
+      ] },
+      options: o, plugins: [marks]
+    });
   }
 
   // ---------- Settings tab ----------
@@ -773,7 +1023,9 @@
 
   // ---------- Pop-up helpers ----------
 
-  function openDialog(html) {
+  // wide = true for the big candle chart box.
+  function openDialog(html, wide) {
+    document.getElementById('dlg').classList.toggle('wide', !!wide);
     document.getElementById('dlgBody').innerHTML = html;
     document.getElementById('dlg').showModal();
     var first = document.querySelector('#dlgBody input[type=text]');
@@ -809,6 +1061,8 @@
   function signed(n, digits) { n = Number(n); return (n > 0 ? '+' : '') + n.toFixed(digits == null ? 2 : digits); }
   // -$2,397.16 style money.
   function money(n) { return (n < 0 ? '-' : '') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  // $97,603 style money (no cents), for headlines.
+  function money0(n) { return (n < 0 ? '-' : '') + '$' + Math.round(Math.abs(n)).toLocaleString('en-US'); }
   // A setting value as short text for the history list.
   function fmt(v) { return v == null ? 'empty' : Array.isArray(v) ? v.join(', ') : String(v); }
   // Makes any text safe to put inside the page.

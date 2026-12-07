@@ -40,6 +40,9 @@ class Position:
     target_1_shares: int
     target_1_hit: bool = False
     exits: list = field(default_factory=list)  # list of (shares, price)
+    # The zone this trade came from (saved so the dashboard can draw it).
+    zone_high: float = None
+    zone_low: float = None
 
 
 def _to_time(text):
@@ -91,6 +94,8 @@ def open_position(signal, candle, equity):
         target_1=entry + direction * settings.TARGET_1_R * risk_per_share,
         target_2=entry + direction * settings.TARGET_2_R * risk_per_share,
         target_1_shares=math.floor(shares * settings.TARGET_1_PORTION),
+        zone_high=signal.zone_high,
+        zone_low=signal.zone_low,
     )
 
 
@@ -175,6 +180,11 @@ def trade_record(symbol, position, exit_time):
         "hit_target_1": position.target_1_hit,
         "profit": round(profit, 2),
         "r_multiple": round(profit / risked, 2) if risked else 0.0,
+        # Extra columns for the dashboard trade chart.
+        "target_1": round(position.target_1, 2),
+        "target_2": round(position.target_2, 2),
+        "zone_high": round(position.zone_high, 2),
+        "zone_low": round(position.zone_low, 2),
     }
 
 

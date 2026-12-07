@@ -193,11 +193,19 @@ def results():
     symbols = {sym: summarize(t.reset_index(drop=True), start)
                for sym, t in trades.groupby("symbol", sort=True)}
 
-    # Average R by the hour the trade started (helps with "first hour only?").
+    # Wins and losses by the hour the trade started (helps with "first hour only?").
+    # Every hour of the trading window is listed, even ones with no trades.
+    sets = {s["name"]: s["value"] for s in read_settings()}
+    first_hour = int(str(sets.get("TRADE_WINDOW_START", "08:30"))[:2])
+    last_hour = int(str(sets.get("TRADE_WINDOW_END", "11:30"))[:2])
+    hours = set(range(first_hour, last_hour + 1)) | set(trades["entry_time"].dt.hour)
     by_hour = {}
-    for hour, t in trades.groupby(trades["entry_time"].dt.hour):
-        by_hour[f"{hour}:00"] = {"avgR": round(float(t["r_multiple"].mean()), 2),
-                                 "trades": int(len(t))}
+    for hour in sorted(hours):
+        t = trades[trades["entry_time"].dt.hour == hour]
+        label = f"{(hour - 1) % 12 + 1} {'AM' if hour < 12 else 'PM'}"   # 13 -> "1 PM"
+        by_hour[label] = {"won": int((t["profit"] > 0).sum()),
+                          "lost": int((t["profit"] < 0).sum()),
+                          "trades": int(len(t))}
 
     stars = read_json(STARS_FILE, {})
     rows = []
@@ -218,6 +226,11 @@ def results():
             "r": float(r.r_multiple),
             "star": key in stars,
             "note": stars.get(key, {}).get("note", ""),
+            # Only in results made after backtest.py started saving them.
+            "target1": number_or_none(r, "target_1"),
+            "target2": number_or_none(r, "target_2"),
+            "zoneHigh": number_or_none(r, "zone_high"),
+            "zoneLow": number_or_none(r, "zone_low"),
         })
 
     # When the results were last written (newest CSV file).
@@ -230,6 +243,35 @@ def results():
 def trade_key(symbol, entry_time):
     """A trade's name for starring: symbol plus its start time."""
     return f"{symbol} {entry_time.strftime('%Y-%m-%d %H:%M')}"
+
+
+def number_or_none(row, column):
+    """A number from a trade row, or None if that column is missing or empty
+    (older results files do not have the zone and target columns)."""
+    value = getattr(row, column, None)
+    return None if value is None or pd.isna(value) else float(value)
+
+
+# ==================== Price candles (for the trade chart) ====================
+
+DATA_DIR = os.path.join(BACKTEST_DIR, "data")
+candle_cache = {}    # symbol -> (file name, table), so only the first chart is slow
+
+
+def load_candles(symbol):
+    """Reads the newest saved 5-minute candle file for a symbol (the one
+    data_loader.py downloaded), in Central Time. Kept in memory after."""
+    files = sorted(f for f in os.listdir(DATA_DIR)
+                   if f.startswith(symbol + "_5min_") and f.endswith(".csv")) if os.path.isdir(DATA_DIR) else []
+    if not files:
+        raise ValueError(f"No saved price data for {symbol}. Run the backtest first.")
+    newest = files[-1]   # names end in the last date, so the last one is newest
+    if symbol not in candle_cache or candle_cache[symbol][0] != newest:
+        t = pd.read_csv(os.path.join(DATA_DIR, newest))
+        t["timestamp"] = pd.to_datetime(t["timestamp"], utc=True).dt.tz_convert("America/Chicago")
+        t["day"] = t["timestamp"].dt.strftime("%Y-%m-%d")   # worked out once, for fast lookups
+        candle_cache[symbol] = (newest, t)
+    return candle_cache[symbol][1]
 
 
 # ==================== settings.py (read and edit) ====================
@@ -530,6 +572,24 @@ def act_export_review(body):
     return {"message": f"Wrote {len(rows)} trade(s) to docs/mentor-review.md."}
 
 
+def act_trade_chart(body):
+    """One trade plus every 5-minute candle of its day (market hours),
+    for the candle chart pop-up."""
+    key = str(body.get("key", ""))
+    if not re.fullmatch(r"[A-Z]{1,6} \d{4}-\d{2}-\d{2} \d{2}:\d{2}", key):
+        raise ValueError("Unknown trade.")
+    trade = next((t for t in results()["trades"] if t["key"] == key), None)
+    if trade is None:
+        raise ValueError("That trade is not in the latest results.")
+    table = load_candles(trade["symbol"])
+    day = table[table["day"] == trade["entry"][:10]]
+    clock = day["timestamp"].dt.strftime("%H:%M")
+    day = day[(clock >= "08:30") & (clock < "15:00")]   # regular market hours
+    candles = [[ts.strftime("%H:%M"), float(o), float(h), float(lo), float(c)]
+               for ts, o, h, lo, c in zip(day["timestamp"], day["open"], day["high"], day["low"], day["close"])]
+    return {"trade": trade, "candles": candles}
+
+
 def act_save_settings(body):
     return save_settings(body.get("changes"))
 
@@ -581,6 +641,7 @@ ACTIONS = {
     "load": act_load,
     "star": act_star,
     "exportReview": act_export_review,
+    "tradeChart": act_trade_chart,
     "saveSettings": act_save_settings,
     "runBacktest": act_run_backtest,
     "jobStatus": act_job_status,
