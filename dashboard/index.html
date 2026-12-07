@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zaya Dashboard</title>
+<!--
+  Zaya dashboard page (dashboard/index.html)
+  Served by server.py on Sol's Mac only. Every button calls server.py,
+  which does the real work. Colors match the BookedUp dashboard.
+  Charts use Chart.js, saved in dashboard/vendor (works offline).
+-->
+<script src="/chart.umd.js"></script>
+<style>
+  /* ---------- Brand colors (same as BookedUp) ---------- */
+  :root {
+    --dark: #111111;
+    --gold: #C9A227;
+    --blush: #F8E8EE;
+    --light: #FFFFFF;
+    --muted: #6B6B6B;
+    --line: #E6E1DA;
+    --bg: #FAF8F5;
+    --green: #1E7B45;
+    --red: #B3261E;
+    /* Chart colors, one per symbol, checked to be color-blind safe on white. */
+    --series-1: #A8841A;  /* deep gold */
+    --series-2: #4A4E8C;  /* indigo */
+    --series-3: #1F8A70;  /* teal */
+    --series-4: #C0503A;  /* brick */
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, 'Inter', sans-serif; background: var(--bg); color: var(--dark); font-size: 15px; }
+
+  /* ---------- Top bar ---------- */
+  header { background: var(--dark); color: var(--light); padding: 18px 32px; display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-family: 'Playfair Display', Georgia, serif; font-size: 26px; }
+  header h1 span { color: var(--gold); }
+  .sub-head { color: #BDBDBD; font-size: 13px; }
+  .sub-head b { color: var(--light); font-weight: 600; }
+  header .spacer { flex: 1; }
+
+  /* ---------- Tabs ---------- */
+  nav { background: var(--dark); padding: 0 32px; display: flex; gap: 4px; border-top: 1px solid #2A2A2A; }
+  nav button { background: none; border: none; border-bottom: 3px solid transparent; border-radius: 0; color: #BDBDBD; padding: 12px 16px; }
+  nav button:hover { color: var(--light); border-color: transparent; }
+  nav button.on { color: var(--gold); border-bottom-color: var(--gold); font-weight: 600; }
+  nav .pill { background: #2A2A2A; color: var(--light); border-radius: 999px; padding: 1px 8px; font-size: 12px; margin-left: 6px; }
+  nav .pill.hot { background: var(--red); }
+
+  main { max-width: 1200px; margin: 0 auto; padding: 24px 32px 80px; }
+  .tab { display: none; }
+  .tab.on { display: block; }
+
+  /* ---------- Buttons ---------- */
+  button { font: inherit; border-radius: 8px; padding: 8px 14px; cursor: pointer; border: 1px solid var(--line); background: var(--light); color: var(--dark); }
+  button:hover { border-color: var(--dark); }
+  button:disabled { opacity: .5; cursor: wait; }
+  button.primary { background: var(--dark); color: var(--gold); border-color: var(--dark); font-weight: 600; }
+  button.danger { color: var(--red); }
+  button.primary.danger { background: var(--red); color: var(--light); border-color: var(--red); }
+  button.small { padding: 5px 10px; font-size: 13px; }
+  header button { background: transparent; color: var(--light); border-color: #444; }
+  header button:hover { border-color: var(--gold); }
+  header button.primary { background: var(--gold); color: var(--dark); border-color: var(--gold); }
+
+  /* ---------- Bars, inputs ---------- */
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 18px; }
+  .bar .spacer { flex: 1; }
+  input[type=text], input[type=number], select, textarea { font: inherit; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--light); color: var(--dark); }
+  input.changed, select.changed { border-color: var(--gold); background: #FFFBEE; }
+
+  /* ---------- Message strip ---------- */
+  #msg { display: none; padding: 12px 44px 12px 16px; border-radius: 8px; margin-bottom: 18px; white-space: pre-wrap; position: relative; }
+  #msg.ok { display: block; background: #E7F4EC; color: var(--green); }
+  #msg.err { display: block; background: #FBE9E7; color: var(--red); }
+  #msg.info { display: block; background: var(--blush); color: var(--dark); }
+  #msg .msg-x { position: absolute; top: 6px; right: 8px; border: none; background: none; color: inherit; font-size: 20px; line-height: 1; padding: 4px 8px; }
+
+  /* ---------- Cards and tables ---------- */
+  .card { background: var(--light); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 24px; overflow: hidden; }
+  .card h2 { margin: 0; padding: 14px 18px; font-size: 16px; border-bottom: 1px solid var(--line); display: flex; gap: 10px; align-items: center; }
+  .card h2 .count { color: var(--muted); font-weight: normal; font-size: 13px; }
+  .card h2 .spacer { flex: 1; }
+  .card .body { padding: 18px; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: #FCFBF9; position: sticky; top: 0; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr:last-child td { border-bottom: none; }
+  .win { color: var(--green); font-weight: 600; }
+  .loss { color: var(--red); font-weight: 600; }
+  .sub { color: var(--muted); font-size: 12px; }
+  .mono { font-family: ui-monospace, Menlo, monospace; }
+  .empty { padding: 18px; color: var(--muted); }
+  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: 0; }
+
+  /* ---------- Star button on trades ---------- */
+  .star { border: none; background: none; font-size: 18px; padding: 2px 6px; color: #CFC8BD; }
+  .star.on { color: var(--gold); }
+  .star:hover { color: var(--gold); }
+
+  /* ---------- Results: stat tiles ---------- */
+  .sym-head { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; margin-bottom: 12px; }
+  .sym-head .sub { font-weight: normal; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .tile { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: #FCFBF9; }
+  .tile .k { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .tile .v { font-size: 24px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .tile .h { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+  .chart-box { position: relative; height: 320px; }
+  .chart-box.short { height: 240px; }
+  .legend { display: flex; gap: 16px; font-size: 13px; padding: 0 0 10px; }
+
+  /* ---------- Overfitting warning ---------- */
+  .warnbox { background: #FFF4E0; border: 1px solid #F0D49A; border-radius: 10px; padding: 12px 16px; margin-bottom: 18px; line-height: 1.5; }
+  .warnbox b { color: #8A5A00; }
+
+  /* ---------- Settings tab ---------- */
+  .set-row { display: grid; grid-template-columns: 220px 1fr 200px; gap: 16px; padding: 14px 18px; border-bottom: 1px solid var(--line); align-items: start; }
+  .set-row:last-child { border-bottom: none; }
+  .set-row .name { font-weight: 600; }
+  .set-row .code { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .set-row .help { color: #444; font-size: 13px; line-height: 1.5; }
+  .set-row input, .set-row select { width: 100%; }
+  .set-row input[type=checkbox] { width: auto; width: 18px; height: 18px; }
+  .toggle { display: flex; gap: 8px; align-items: center; }
+  @media (max-width: 900px) { .set-row { grid-template-columns: 1fr; } }
+  #saveBar { display: none; position: fixed; left: 0; right: 0; bottom: 0; background: var(--dark); color: var(--light); padding: 12px 32px; align-items: center; gap: 12px; z-index: 5; }
+  #saveBar.on { display: flex; }
+  #saveBar .spacer { flex: 1; }
+  #saveBar button { background: transparent; color: var(--light); border-color: #444; }
+  #saveBar button.primary { background: var(--gold); color: var(--dark); border-color: var(--gold); }
+
+  /* ---------- History tab ---------- */
+  .chg { font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: var(--blush); border-radius: 6px; padding: 2px 6px; display: inline-block; margin: 2px 4px 2px 0; }
+
+  /* ---------- Job progress (backtest run, GitHub save) ---------- */
+  .job { background: var(--light); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 18px; }
+  .job-head { display: flex; gap: 10px; align-items: center; }
+  .job-head .spacer { flex: 1; }
+  .job.running #jobClose { display: none; }
+  .job-progress { font-weight: 600; margin: 8px 0; display: flex; align-items: center; gap: 8px; }
+  .job.done .job-progress { color: var(--green); }
+  .job.failed .job-progress { color: var(--red); }
+  .spin { width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--gold); border-radius: 50%; animation: spin .8s linear infinite; display: none; }
+  .job.running .spin { display: inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .job pre { max-height: 300px; overflow: auto; background: var(--dark); color: #DDD; padding: 10px 12px; border-radius: 8px; font-size: 12px; margin: 0; white-space: pre-wrap; }
+
+  /* ---------- Pop-up box ---------- */
+  dialog { border: none; border-radius: 14px; padding: 0; width: 500px; max-width: 92vw; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  .dlg { padding: 22px; }
+  .dlg h3 { margin: 0 0 10px; font-family: 'Playfair Display', Georgia, serif; }
+  .dlg p { margin: 0 0 14px; line-height: 1.5; }
+  .dlg label { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 4px; }
+  .dlg .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .dlg .check { display: flex; gap: 8px; align-items: center; font-weight: normal; margin-top: 14px; }
+  .dlg .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+  .dlg input[type=text], .dlg textarea { width: 100%; }
+  .dlg textarea { min-height: 90px; }
+  .dlg pre { max-height: 160px; overflow: auto; background: #F4F1EC; padding: 8px 10px; border-radius: 6px; font-size: 12px; margin: 0; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Zaya<span>Imari</span></h1>
+  <div class="sub-head" id="subHead"></div>
+  <div class="spacer"></div>
+  <button class="primary" id="runBtn" onclick="openRun()">&#9654; Run backtest</button>
+  <button onclick="openSave()">Save to GitHub</button>
+  <button onclick="refreshClick()">Refresh</button>
+  <button onclick="quitDashboard()">Quit</button>
+</header>
+
+<!-- Tabs -->
+<nav>
+  <button data-tab="results" class="on" onclick="showTab('results')">Results</button>
+  <button data-tab="trades" onclick="showTab('trades')">Trades <span class="pill" id="starPill"></span></button>
+  <button data-tab="settings" onclick="showTab('settings')">Settings</button>
+  <button data-tab="history" onclick="showTab('history')">Run history <span class="pill" id="histPill"></span></button>
+</nav>
+
+<main>
+  <div id="msg"></div>
+
+  <!-- Progress of the current or last job (hidden until one runs) -->
+  <div class="job" id="jobBox" style="display:none">
+    <div class="job-head"><b id="jobTitle"></b><span class="spacer"></span><button class="small" id="jobClose" onclick="closeJob()">Close</button></div>
+    <div class="job-progress"><span class="spin"></span><span id="jobProgress"></span></div>
+    <pre id="jobLog"></pre>
+  </div>
+
+  <!-- ===== Results tab ===== -->
+  <section class="tab on" id="tab-results">
+    <div id="tweakWarn"></div>
+    <div id="resultsBody"></div>
+  </section>
+
+  <!-- ===== Trades tab ===== -->
+  <section class="tab" id="tab-trades">
+    <div class="bar">
+      <select id="fSym" onchange="drawTrades()"></select>
+      <select id="fRes" onchange="drawTrades()">
+        <option value="all">All results</option>
+        <option value="win">Winners only</option>
+        <option value="loss">Losers only</option>
+      </select>
+      <label class="sub"><input type="checkbox" id="fStar" onchange="drawTrades()"> Starred only</label>
+      <div class="spacer"></div>
+      <span class="sub">Star trades to check with your mentor on TradingView.</span>
+      <button class="primary" onclick="exportReview()">Make mentor review list</button>
+    </div>
+    <div class="card">
+      <h2>Trades <span class="count" id="tradeCount"></span></h2>
+      <div class="scroll" style="max-height:640px" id="tradesBody"></div>
+    </div>
+  </section>
+
+  <!-- ===== Settings tab ===== -->
+  <section class="tab" id="tab-settings">
+    <div class="bar">
+      <span class="sub">Changes here go into backtest/settings.py. Nothing runs until you press Run backtest.</span>
+      <div class="spacer"></div>
+      <button onclick="doAction('openSettings')">Open settings.py in VS Code</button>
+    </div>
+    <div id="settingsBody"></div>
+  </section>
+
+  <!-- ===== History tab ===== -->
+  <section class="tab" id="tab-history">
+    <div id="historyBody"></div>
+  </section>
+</main>
+
+<!-- Unsaved settings bar -->
+<div id="saveBar">
+  <span id="saveBarText"></span>
+  <span class="spacer"></span>
+  <button onclick="undoSettings()">Undo changes</button>
+  <button class="primary" onclick="saveSettings()">Save settings</button>
+</div>
+
+<dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
+
+<script>
+  // ---------- Setup ----------
+
+  // The secret code from the address bar. Every button sends it.
+  var TOKEN = new URLSearchParams(location.search).get('t') || '';
+  var D = null;            // everything from the server (results, settings, history, git)
+  var edits = {};          // settings changed on the page but not saved yet
+  var charts = [];         // drawn charts, removed before redrawing
+  var jobTimer = null;
+
+  // One fixed color per symbol, so a symbol never changes color.
+  var SERIES = ['--series-1', '--series-2', '--series-3', '--series-4'];
+  var FIXED = { QQQ: 0, SPY: 1 };
+  function symColor(sym) {
+    var css = getComputedStyle(document.documentElement);
+    var i = FIXED[sym];
+    if (i === undefined) {
+      // Other symbols get the next free colors in name order.
+      var others = Object.keys(D.results.symbols).filter(function (s) { return FIXED[s] === undefined; }).sort();
+      i = Math.min(2 + others.indexOf(sym), SERIES.length - 1);
+    }
+    return css.getPropertyValue(SERIES[i]).trim();
+  }
+
+  // Calls the server. Returns the reply, or throws its error message.
+  function api(action, body) {
+    return fetch('/api/' + action, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Token': TOKEN },
+      body: JSON.stringify(body || {})
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (data) {
+        if (!r.ok) throw new Error(data.error || 'Something went wrong.');
+        return data;
+      });
+    });
+  }
+
+  // Loads everything and redraws every tab.
+  function load() {
+    return api('load').then(function (data) {
+      D = data;
+      drawHeader();
+      drawResults();
+      fillSymbolFilter();
+      drawTrades();
+      drawSettings();
+      drawHistory();
+    }).catch(function (e) { showMsg('err', e.message); });
+  }
+
+  function refreshClick() { load().then(function () { showMsg('ok', 'Up to date.'); }); }
+
+  // Switches tabs.
+  function showTab(name) {
+    document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === name); });
+    document.querySelectorAll('.tab').forEach(function (t) { t.classList.toggle('on', t.id === 'tab-' + name); });
+  }
+
+  // ---------- Header ----------
+
+  function drawHeader() {
+    var r = D.results, g = D.git;
+    var parts = [];
+    parts.push(r.lastRun ? 'Last backtest: <b>' + esc(r.lastRun) + '</b>' : 'No backtest results yet');
+    if (g.changes.length) parts.push('<b>' + g.changes.length + '</b> unsaved file change' + (g.changes.length === 1 ? '' : 's'));
+    if (g.waiting > 0) parts.push('<b>' + g.waiting + '</b> save' + (g.waiting === 1 ? '' : 's') + ' not on GitHub yet');
+    document.getElementById('subHead').innerHTML = parts.join(' &middot; ');
+
+    var stars = r.trades.filter(function (t) { return t.star; }).length;
+    document.getElementById('starPill').textContent = stars ? stars + ' starred' : '';
+    document.getElementById('starPill').style.display = stars ? '' : 'none';
+
+    var h = D.history;
+    var pill = document.getElementById('histPill');
+    pill.textContent = h.runsThisWeek + ' this week';
+    pill.className = 'pill' + (h.tweaksThisWeek >= h.warnAt ? ' hot' : '');
+  }
+
+  // ---------- Results tab ----------
+
+  // Plain-English overfitting warning, shown when you tweak a lot.
+  function tweakWarningHtml() {
+    var h = D.history;
+    if (h.tweaksThisWeek < h.warnAt) return '';
+    return '<div class="warnbox"><b>Heads up: ' + h.tweaksThisWeek + ' setting changes in the last 7 days.</b> ' +
+      'The more you tune settings to make past results look good, the less those results tell you about the future ' +
+      '(this is called overfitting). Check setups with your mentor before changing more.</div>';
+  }
+
+  function drawResults() {
+    charts.forEach(function (c) { c.destroy(); });
+    charts = [];
+    document.getElementById('tweakWarn').innerHTML = tweakWarningHtml();
+    var syms = Object.keys(D.results.symbols);
+    var box = document.getElementById('resultsBody');
+    if (!syms.length) {
+      box.innerHTML = '<div class="card"><div class="empty">No results yet. Press Run backtest to make some.</div></div>';
+      return;
+    }
+
+    // Stat tiles, one row per symbol.
+    var html = '<div class="card"><h2>Headline numbers <span class="count">past results do not guarantee future results</span></h2><div class="body">';
+    syms.forEach(function (sym) {
+      var s = D.results.symbols[sym];
+      html += '<div class="sym-head"><span class="swatch" style="background:' + symColor(sym) + '"></span>' + esc(sym) +
+        ' <span class="sub">' + esc(s.first) + ' to ' + esc(s.last) + '</span></div><div class="tiles">' +
+        tile('Trades', s.trades, s.wins + ' won / ' + s.losses + ' lost') +
+        tile('Win rate', s.winRate + '%', 'how often a trade made money') +
+        tile('Avg per trade', signed(s.avgR) + ' R', 'R = what you risked') +
+        tile('Profit factor', s.profitFactor == null ? 'n/a' : s.profitFactor.toFixed(2), 'above 1.00 = made money', s.profitFactor != null && s.profitFactor >= 1) +
+        tile('Return', signed(s.returnPct, 1) + '%', money(s.profit), s.returnPct >= 0) +
+        tile('Worst drop', s.drawdown + '%', 'longest losing run: ' + s.longestLosing) +
+        '</div>';
+    });
+    html += '</div></div>';
+
+    // Chart cards.
+    html += '<div class="card"><h2>Account balance after each trade</h2><div class="body">' +
+      '<div class="legend">' + syms.map(function (s) { return '<span><span class="swatch" style="background:' + symColor(s) + '"></span>' + esc(s) + '</span>'; }).join('') + '</div>' +
+      '<div class="chart-box"><canvas id="cEquity"></canvas></div></div></div>' +
+      '<div class="grid2">' +
+      '<div class="card"><h2>Average R by hour the trade started <span class="count">Central Time</span></h2><div class="body"><div class="chart-box short"><canvas id="cHour"></canvas></div></div></div>' +
+      '<div class="card"><h2>How trades ended <span class="count">count of trades by R</span></h2><div class="body"><div class="chart-box short"><canvas id="cDist"></canvas></div></div></div>' +
+      '</div>';
+    box.innerHTML = html;
+
+    drawEquityChart(syms);
+    drawHourChart();
+    drawDistChart();
+  }
+
+  function tile(k, v, h, good) {
+    var cls = good === true ? ' win' : good === false ? ' loss' : '';
+    return '<div class="tile"><div class="k">' + esc(k) + '</div><div class="v' + cls + '">' + esc(v) + '</div><div class="h">' + esc(h) + '</div></div>';
+  }
+
+  // Shared chart look: quiet grid, readable labels, hover tooltips.
+  function baseOptions() {
+    return {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      plugins: { legend: { display: false },
+        tooltip: { backgroundColor: '#111111', titleColor: '#C9A227', bodyColor: '#FFFFFF', padding: 10, cornerRadius: 8 } },
+      scales: {
+        x: { grid: { display: false }, ticks: { color: '#6B6B6B' }, border: { color: '#E6E1DA' } },
+        y: { grid: { color: '#F0ECE6' }, ticks: { color: '#6B6B6B' }, border: { display: false } }
+      }
+    };
+  }
+
+  // Writes the symbol name at the end of each line, so color is not the only clue.
+  var endLabels = {
+    id: 'endLabels',
+    afterDatasetsDraw: function (chart) {
+      var ctx = chart.ctx;
+      chart.data.datasets.forEach(function (ds, i) {
+        var meta = chart.getDatasetMeta(i);
+        var last = meta.data[meta.data.length - 1];
+        if (!last) return;
+        ctx.save();
+        ctx.font = '600 12px -apple-system, sans-serif';
+        ctx.fillStyle = '#111111';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(ds.label, last.x + 6, last.y);
+        ctx.restore();
+      });
+    }
+  };
+
+  function drawEquityChart(syms) {
+    var o = baseOptions();
+    o.layout = { padding: { right: 44 } };
+    o.interaction = { mode: 'nearest', axis: 'x', intersect: false };
+    o.scales.x.type = 'linear';
+    o.scales.x.ticks.callback = function (v) { return new Date(v).getUTCFullYear(); };
+    // One tick on January 1 of each year in range.
+    o.scales.x.afterBuildTicks = function (axis) {
+      var ticks = [];
+      for (var y = new Date(axis.min).getUTCFullYear() + 1; Date.UTC(y, 0, 1) <= axis.max; y++) ticks.push({ value: Date.UTC(y, 0, 1) });
+      axis.ticks = ticks;
+    };
+    o.scales.y.ticks.callback = function (v) { return '$' + Math.round(v / 1000) + 'k'; };
+    o.plugins.tooltip.callbacks = {
+      title: function (items) { return new Date(items[0].parsed.x).toISOString().slice(0, 10); },
+      label: function (it) { return ' ' + it.dataset.label + ': ' + money(it.parsed.y); }
+    };
+    var datasets = syms.map(function (sym) {
+      return {
+        label: sym,
+        data: D.results.symbols[sym].curve.map(function (p) { return { x: Date.parse(p[0]), y: p[1] }; }),
+        borderColor: symColor(sym), backgroundColor: symColor(sym),
+        borderWidth: 2, pointRadius: 0, pointHoverRadius: 5, pointHoverBorderColor: '#FFFFFF', pointHoverBorderWidth: 2,
+        stepped: true
+      };
+    });
+    charts.push(new Chart(document.getElementById('cEquity'), { type: 'line', data: { datasets: datasets }, options: o, plugins: [endLabels] }));
+  }
+
+  function drawHourChart() {
+    var hours = Object.keys(D.results.byHour);
+    var o = baseOptions();
+    o.scales.y.ticks.callback = function (v) { return signed(v) + ' R'; };
+    // Show at least -0.5 to +0.5 R so small differences do not look huge.
+    o.scales.y.suggestedMin = -0.5;
+    o.scales.y.suggestedMax = 0.5;
+    o.plugins.tooltip.callbacks = {
+      label: function (it) { var h = D.results.byHour[it.label]; return ' ' + signed(h.avgR) + ' R avg over ' + h.trades + ' trades'; }
+    };
+    charts.push(new Chart(document.getElementById('cHour'), {
+      type: 'bar',
+      data: { labels: hours, datasets: [{ data: hours.map(function (h) { return D.results.byHour[h].avgR; }),
+        backgroundColor: '#A8841A', borderRadius: 4, borderSkipped: 'start', maxBarThickness: 48 }] },
+      options: o
+    }));
+  }
+
+  function drawDistChart() {
+    // Group each trade's R into steps of 0.25 R.
+    var counts = {};
+    D.results.trades.forEach(function (t) {
+      var b = Math.max(-1.5, Math.min(2.5, Math.round(t.r * 4) / 4));
+      counts[b] = (counts[b] || 0) + 1;
+    });
+    var labels = [], data = [];
+    for (var b = -1.5; b <= 2.5001; b += 0.25) {
+      var key = Math.round(b * 100) / 100;
+      labels.push(signed(key));
+      data.push(counts[key] || 0);
+    }
+    var o = baseOptions();
+    o.scales.x.ticks.autoSkip = true;
+    o.scales.y.ticks.precision = 0;
+    o.plugins.tooltip.callbacks = {
+      title: function (items) { return 'About ' + items[0].label + ' R'; },
+      label: function (it) { return ' ' + it.parsed.y + ' trades'; }
+    };
+    charts.push(new Chart(document.getElementById('cDist'), {
+      type: 'bar',
+      data: { labels: labels, datasets: [{ data: data, backgroundColor: '#4A4E8C', borderRadius: 4, borderSkipped: 'start', categoryPercentage: 0.9, barPercentage: 0.9 }] },
+      options: o
+    }));
+  }
+
+  // ---------- Trades tab ----------
+
+  function fillSymbolFilter() {
+    var sel = document.getElementById('fSym');
+    var keep = sel.value;
+    sel.innerHTML = '<option value="all">All symbols</option>' +
+      Object.keys(D.results.symbols).map(function (s) { return '<option>' + esc(s) + '</option>'; }).join('');
+    if (keep) sel.value = keep;
+    if (!sel.value) sel.value = 'all';
+  }
+
+  function drawTrades() {
+    if (!D) return;
+    var sym = document.getElementById('fSym').value;
+    var res = document.getElementById('fRes').value;
+    var starOnly = document.getElementById('fStar').checked;
+    var rows = D.results.trades.filter(function (t) {
+      return (sym === 'all' || t.symbol === sym) &&
+        (res === 'all' || (res === 'win' ? t.profit > 0 : t.profit < 0)) &&
+        (!starOnly || t.star);
+    });
+    document.getElementById('tradeCount').textContent = rows.length + ' shown';
+    if (!rows.length) {
+      document.getElementById('tradesBody').innerHTML = '<div class="empty">No trades match.</div>';
+      return;
+    }
+    var html = '<table><thead><tr><th></th><th>Symbol</th><th>Side</th><th>Entry (CT)</th><th>Exit</th>' +
+      '<th class="num">Entry</th><th class="num">Stop</th><th class="num">Exit price</th><th>Target 1</th>' +
+      '<th class="num">Profit</th><th class="num">R</th><th>Note</th></tr></thead><tbody>';
+    rows.forEach(function (t) {
+      var cls = t.profit > 0 ? 'win' : t.profit < 0 ? 'loss' : '';
+      html += '<tr><td><button class="star' + (t.star ? ' on' : '') + '" title="Star for mentor review" data-key="' + esc(t.key) + '" onclick="starClick(this.dataset.key)">' + (t.star ? '&#9733;' : '&#9734;') + '</button></td>' +
+        '<td><span class="swatch" style="background:' + symColor(t.symbol) + '"></span>' + esc(t.symbol) + '</td>' +
+        '<td>' + esc(t.side) + '</td><td class="mono">' + esc(t.entry) + '</td><td class="mono">' + esc(t.exit) + '</td>' +
+        '<td class="num">' + t.entryPrice.toFixed(2) + '</td><td class="num">' + t.stopPrice.toFixed(2) + '</td><td class="num">' + t.exitPrice.toFixed(2) + '</td>' +
+        '<td>' + (t.hitT1 ? 'hit' : '<span class="sub">no</span>') + '</td>' +
+        '<td class="num ' + cls + '">' + money(t.profit) + '</td><td class="num ' + cls + '">' + signed(t.r) + '</td>' +
+        '<td class="sub">' + esc(t.note) + '</td></tr>';
+    });
+    document.getElementById('tradesBody').innerHTML = html + '</tbody></table>';
+  }
+
+  function findTrade(key) { return D.results.trades.filter(function (t) { return t.key === key; })[0]; }
+
+  // Star a trade (asks for an optional note), or un-star it.
+  function starClick(key) {
+    var t = findTrade(key);
+    if (t.star) {
+      api('star', { key: key, star: false }).then(load).catch(function (e) { showMsg('err', e.message); });
+      return;
+    }
+    openDialog('<h3>Star ' + esc(t.symbol) + ' ' + esc(t.side) + ' at ' + esc(t.entry) + '</h3>' +
+      '<p>Result: ' + signed(t.r) + ' R (' + money(t.profit) + ')</p>' +
+      '<label>Note for your mentor (optional)</label>' +
+      '<input type="text" id="starNote" maxlength="200" placeholder="e.g. zone looked too wide, was this a real break?">' +
+      '<div class="buttons"><button onclick="closeDialog()">Cancel</button><button class="primary" id="starOk">Star it</button></div>');
+    document.getElementById('starOk').onclick = function () {
+      var note = document.getElementById('starNote').value;
+      closeDialog();
+      api('star', { key: key, star: true, note: note }).then(load).catch(function (e) { showMsg('err', e.message); });
+    };
+  }
+
+  function exportReview() {
+    api('exportReview').then(function (d) { showMsg('ok', d.message); load(); })
+      .catch(function (e) { showMsg('err', e.message); });
+  }
+
+  // ---------- Settings tab ----------
+
+  // "TRADE_WINDOW_END" becomes "Trade window end".
+  function niceName(n) {
+    var s = n.toLowerCase().replace(/_/g, ' ');
+    s = s.charAt(0).toUpperCase() + s.slice(1);
+    // Keep short trading terms in capitals: BOS (break of structure), R, A+.
+    return s.replace(/\bbos\b/i, 'BOS').replace(/ r$/, ' R').replace(/^A plus/, 'A+');
+  }
+
+  function drawSettings() {
+    var bySection = {};
+    D.settings.forEach(function (s) { (bySection[s.section] = bySection[s.section] || []).push(s); });
+    var html = '';
+    Object.keys(bySection).forEach(function (sec) {
+      html += '<div class="card"><h2>' + esc(sec) + '</h2>';
+      bySection[sec].forEach(function (s) {
+        html += '<div class="set-row"><div><div class="name">' + esc(niceName(s.name)) + '</div><div class="code">' + esc(s.name) + '</div></div>' +
+          '<div class="help">' + esc(s.help) + '</div><div>' + settingInput(s) + '</div></div>';
+      });
+      html += '</div>';
+    });
+    document.getElementById('settingsBody').innerHTML = html;
+    drawSaveBar();
+  }
+
+  // The right kind of box for each setting.
+  function settingInput(s) {
+    var v = s.name in edits ? edits[s.name] : s.value;
+    var ch = s.name in edits ? ' changed' : '';
+    var on = 'data-name="' + s.name + '" onchange="settingChanged(this)"';
+    if (s.type === 'bool') {
+      return '<label class="toggle"><input type="checkbox" ' + on + (v ? ' checked' : '') + '> ' + (v ? 'On' : 'Off') + (ch ? ' <span class="sub">(changed)</span>' : '') + '</label>';
+    }
+    if (s.choices) {
+      return '<select class="' + ch + '" ' + on + '>' + s.choices.map(function (c) { return '<option' + (c === v ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>';
+    }
+    if (s.type === 'int' || s.type === 'float') {
+      return '<input type="number" class="' + ch + '" step="any" min="0" value="' + esc(v) + '" ' + on + '>';
+    }
+    if (s.type === 'list') {
+      return '<input type="text" class="' + ch + '" value="' + esc(v.join(', ')) + '" ' + on + '><div class="sub">comma between symbols</div>';
+    }
+    return '<input type="text" class="' + ch + '" value="' + esc(v == null ? '' : v) + '" placeholder="' + (s.canBeEmpty ? 'empty = up to yesterday' : '') + '" ' + on + '>';
+  }
+
+  // Remembers an edit (not saved yet) and redraws.
+  function settingChanged(el) {
+    var s = D.settings.filter(function (x) { return x.name === el.dataset.name; })[0];
+    var v;
+    if (s.type === 'bool') v = el.checked;
+    else if (s.type === 'int' || s.type === 'float') v = el.value === '' ? '' : Number(el.value);
+    else if (s.type === 'list') v = el.value.split(',').map(function (x) { return x.trim().toUpperCase(); }).filter(Boolean);
+    else v = el.value.trim() === '' && s.canBeEmpty ? null : el.value.trim();
+    if (JSON.stringify(v) === JSON.stringify(s.value)) delete edits[s.name];
+    else edits[s.name] = v;
+    drawSettings();
+  }
+
+  function drawSaveBar() {
+    var n = Object.keys(edits).length;
+    document.getElementById('saveBar').classList.toggle('on', n > 0);
+    document.getElementById('saveBarText').textContent = n + ' setting' + (n === 1 ? '' : 's') + ' changed, not saved yet';
+  }
+
+  function undoSettings() { edits = {}; drawSettings(); }
+
+  function saveSettings() {
+    api('saveSettings', { changes: edits }).then(function (d) {
+      edits = {};
+      showMsg('ok', d.message);
+      return load();
+    }).catch(function (e) { showMsg('err', e.message); });
+  }
+
+  // ---------- History tab ----------
+
+  function drawHistory() {
+    var h = D.history;
+    var html = tweakWarningHtml() + '<div class="card"><h2>Every backtest run <span class="count">' + h.runs.length + ' total &middot; ' +
+      h.runsThisWeek + ' in the last 7 days (' + h.tweaksThisWeek + ' with setting changes)</span></h2>';
+    if (!h.runs.length) {
+      html += '<div class="empty">Runs started from this dashboard show up here, with the settings used and what changed.</div></div>';
+      document.getElementById('historyBody').innerHTML = html;
+      return;
+    }
+    html += '<div class="scroll"><table><thead><tr><th>When</th><th>Why</th><th>What changed</th><th>Results</th></tr></thead><tbody>';
+    h.runs.forEach(function (r) {
+      var changed = Object.keys(r.changed || {}).map(function (k) {
+        return '<span class="chg">' + esc(k) + ': ' + esc(fmt(r.changed[k][0])) + ' &rarr; ' + esc(fmt(r.changed[k][1])) + '</span>';
+      }).join('') || '<span class="sub">' + (r.first ? 'first logged run' : 'no setting changes') + '</span>';
+      var res = Object.keys(r.results || {}).map(function (sym) {
+        var s = r.results[sym];
+        return '<div><span class="swatch" style="background:' + symColor(sym) + '"></span><b>' + esc(sym) + '</b> ' +
+          s.trades + ' trades, ' + s.winRate + '% won, ' + signed(s.avgR) + ' R avg, ' + signed(s.returnPct, 1) + '%</div>';
+      }).join('');
+      html += '<tr><td class="mono" style="white-space:nowrap">' + esc(r.when) + '</td><td>' + (esc(r.note) || '<span class="sub">-</span>') + '</td><td>' + changed + '</td><td style="font-size:13px">' + res + '</td></tr>';
+    });
+    document.getElementById('historyBody').innerHTML = html + '</tbody></table></div></div>';
+  }
+
+  // ---------- Run backtest ----------
+
+  function openRun() {
+    if (Object.keys(edits).length) {
+      showTab('settings');
+      showMsg('info', 'You have settings changes that are not saved. Save or undo them first, then run.');
+      return;
+    }
+    var warn = D.history.tweaksThisWeek >= D.history.warnAt ? '<div class="warnbox" style="margin:0 0 12px">' +
+      '<b>' + D.history.tweaksThisWeek + ' setting changes this week.</b> Make sure this run is testing an idea, not chasing a better number.</div>' : '';
+    openDialog('<h3>Run the backtest</h3>' + warn +
+      '<p>Replays ' + esc(settingValue('START_DATE')) + ' to ' + esc(settingValue('END_DATE') || 'yesterday') +
+      ' for ' + esc((settingValue('SYMBOLS') || []).join(' and ')) + '. It can take a few minutes, and it downloads new candles from Alpaca if needed.</p>' +
+      '<label>Why are you running this? (optional, saved in Run history)</label>' +
+      '<input type="text" id="runNote" maxlength="200" placeholder="e.g. testing first hour only, per mentor">' +
+      '<div class="buttons"><button onclick="closeDialog()">Cancel</button><button class="primary" id="runOk">Run it</button></div>');
+    document.getElementById('runOk').onclick = function () {
+      var note = document.getElementById('runNote').value;
+      closeDialog();
+      api('runBacktest', { note: note }).then(startPolling).catch(function (e) { showMsg('err', e.message); });
+    };
+  }
+
+  function settingValue(name) {
+    var s = D.settings.filter(function (x) { return x.name === name; })[0];
+    return s ? s.value : null;
+  }
+
+  // ---------- Save to GitHub ----------
+
+  function openSave() {
+    var g = D.git;
+    if (!g.changes.length) {
+      openDialog('<h3>Save to GitHub</h3><p>Nothing new to save.</p><p class="sub">Last save: ' + esc(g.lastMessage) + ' (' + esc(g.lastWhen) + ')</p>' +
+        '<div class="buttons"><button class="primary" onclick="closeDialog()">OK</button></div>');
+      return;
+    }
+    openDialog('<h3>Save to GitHub</h3>' +
+      '<p class="sub">Last save: ' + esc(g.lastMessage) + ' (' + esc(g.lastWhen) + ')</p>' +
+      '<label>Files that changed</label><pre>' + esc(g.changes.join('\n')) + '</pre>' +
+      '<label>Short message</label><input type="text" id="gMsg" maxlength="100" placeholder="e.g. Try first hour only">' +
+      '<label>Description (optional)</label><textarea id="gDesc" placeholder="What changed and why"></textarea>' +
+      '<label class="check"><input type="checkbox" id="gPush"> Also push to GitHub</label>' +
+      '<div class="hint">Unticked = saved on this Mac only. You can push later.</div>' +
+      '<div class="buttons"><button onclick="closeDialog()">Cancel</button><button class="primary" id="gOk">Save</button></div>');
+    var push = document.getElementById('gPush'), ok = document.getElementById('gOk');
+    push.onchange = function () { ok.textContent = push.checked ? 'Save and push' : 'Save'; };
+    ok.onclick = function () {
+      var body = { message: document.getElementById('gMsg').value, description: document.getElementById('gDesc').value, push: push.checked };
+      if (!body.message.trim()) { document.getElementById('gMsg').focus(); return; }
+      closeDialog();
+      var go = function () { api('gitSave', body).then(startPolling).catch(function (e) { showMsg('err', e.message); }); };
+      if (body.push) confirmBox('Push to GitHub?', '<p>This sends your save to github.com/solwatk3/ZayaImari. Your .env keys are never included.</p>', 'Push', go);
+      else go();
+    };
+  }
+
+  // ---------- Job progress ----------
+
+  function startPolling() {
+    document.getElementById('runBtn').disabled = true;
+    clearTimeout(jobTimer);
+    pollJob();
+  }
+
+  function pollJob() {
+    api('jobStatus').then(function (d) {
+      var j = d.job;
+      if (!j) return;
+      showJob(j);
+      if (j.status === 'running') { jobTimer = setTimeout(pollJob, 1000); return; }
+      document.getElementById('runBtn').disabled = false;
+      load().then(function () {
+        if (j.status === 'done') {
+          showMsg('ok', j.title + ' finished.');
+          if (j.title === 'Backtest') showTab('results');
+        } else {
+          showMsg('err', j.title + ' did not finish. See the log below.');
+        }
+      });
+    }).catch(function (e) { document.getElementById('runBtn').disabled = false; showMsg('err', e.message); });
+  }
+
+  function showJob(j) {
+    var box = document.getElementById('jobBox');
+    box.style.display = '';
+    box.className = 'job ' + j.status;
+    document.getElementById('jobTitle').textContent = j.title;
+    document.getElementById('jobProgress').textContent =
+      j.status === 'running' ? 'Working...' : j.status === 'done' ? 'Done' : 'Stopped with a problem';
+    var log = document.getElementById('jobLog');
+    var atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
+    log.textContent = j.log;
+    if (atBottom) log.scrollTop = log.scrollHeight;
+  }
+
+  function closeJob() { document.getElementById('jobBox').style.display = 'none'; }
+
+  // ---------- Quit ----------
+
+  function quitDashboard() {
+    api('quit').then(function (d) {
+      document.querySelector('main').innerHTML = '<div class="card"><div class="empty">' + esc(d.message) + ' You can close this tab.</div></div>';
+    }).catch(function (e) { showMsg('err', e.message); });
+  }
+
+  // Other buttons that just show a message when done.
+  function doAction(name) {
+    api(name).then(function (d) { showMsg('ok', d.message); }).catch(function (e) { showMsg('err', e.message); });
+  }
+
+  // ---------- Pop-up helpers ----------
+
+  function openDialog(html) {
+    document.getElementById('dlgBody').innerHTML = html;
+    document.getElementById('dlg').showModal();
+    var first = document.querySelector('#dlgBody input[type=text]');
+    if (first) first.focus();
+  }
+  function closeDialog() { document.getElementById('dlg').close(); }
+
+  // Are-you-sure box. Cancel is focused, so Enter never confirms by accident.
+  function confirmBox(title, html, okText, onOk) {
+    openDialog('<h3>' + esc(title) + '</h3>' + html +
+      '<div class="buttons"><button id="cancelBtn" onclick="closeDialog()">Cancel</button>' +
+      '<button class="primary" id="okBtn">' + esc(okText) + '</button></div>');
+    document.getElementById('cancelBtn').focus();
+    document.getElementById('okBtn').onclick = function () { closeDialog(); onOk(); };
+  }
+
+  // ---------- Small helpers ----------
+
+  // Message strip. Green ones hide after 6 seconds; others stay until closed.
+  var msgTimer = null;
+  function showMsg(kind, text) {
+    var m = document.getElementById('msg');
+    m.className = kind;
+    m.innerHTML = '<span></span><button class="msg-x" title="Close" onclick="hideMsg()">&times;</button>';
+    m.firstChild.textContent = text;
+    clearTimeout(msgTimer);
+    if (kind === 'ok') msgTimer = setTimeout(hideMsg, 6000);
+  }
+  function hideMsg() { clearTimeout(msgTimer); document.getElementById('msg').className = ''; }
+
+  // +0.25 / -1.00 style numbers.
+  // digits = how many decimals (2 unless given).
+  function signed(n, digits) { n = Number(n); return (n > 0 ? '+' : '') + n.toFixed(digits == null ? 2 : digits); }
+  // -$2,397.16 style money.
+  function money(n) { return (n < 0 ? '-' : '') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  // A setting value as short text for the history list.
+  function fmt(v) { return v == null ? 'empty' : Array.isArray(v) ? v.join(', ') : String(v); }
+  // Makes any text safe to put inside the page.
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  // Start.
+  load().then(function () {
+    // A job may still be running from before a reload: pick it up.
+    api('jobStatus').then(function (d) { if (d.job && d.job.status === 'running') startPolling(); });
+  });
+</script>
+</body>
+</html>

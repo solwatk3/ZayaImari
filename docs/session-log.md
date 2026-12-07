@@ -4,6 +4,14 @@ Newest session at the top. Keep each entry short.
 
 ---
 
+## 2026-12-07
+- **Did:** Built the Zaya dashboard, modeled on the BookedUp dashboard: Results (stat tiles, balance chart, R by hour, R spread), Trades (filters, star + note, export to `docs/mentor-review.md`), Settings (form that edits only the changed values in `settings.py`), Run backtest (live log), Run history (what changed each run, warns after 5 tweaks in 7 days), Save to GitHub (push only if ticked and confirmed).
+- **How:** Python built-ins + pandas, no new installs. Chart.js 4.4.6 saved in `dashboard/vendor/`. Spotlight launcher in `zaya-launcher.applescript`.
+- **Noticed:** Every trade in the current results starts at 10:00 or later, even though the window opens at 8:30. Worth checking why (probably the bot needs today's swings to form first).
+- **Start next time with:** Build the Spotlight app, open Zaya, star 5-10 trades and make the mentor review list.
+
+---
+
 ## 2026-11-29
 - **Did:** Moved the project from Codespaces to the Mac. Keys now load from `.env`. Switched to uv. Ran the first full backtest. Made the `_project-template` folder and updated `newproj` to use uv and the template.
 - **Backtest results (2021 to Nov 2026, $100k start each):**

@@ -5,3 +5,5 @@ logs/
 .venv/
 .env
 .DS_Store
+# Zaya dashboard secret code (new every start)
+dashboard/.token

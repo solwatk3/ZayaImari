@@ -1,6 +1,6 @@
 # ZayaImari - Progress
 
-_Last updated: 2026-11-29_
+_Last updated: 2026-12-07_
 
 ## ✅ Done
 - [x] Strategy rules coded (`backtest/strategy.py`): trend, break of structure, zone tap, conservative entry
@@ -12,9 +12,10 @@ _Last updated: 2026-11-29_
 - [x] First full backtest run (2021 to Nov 2026, QQQ and SPY)
 - [x] Tidied folders: placeholders grouped in `bot/`, progress and log moved to `docs/`, VS Code hides clutter
 - [x] All changes committed and pushed to GitHub (2026-11-29)
+- [x] Built the Zaya dashboard (`dashboard/`): results + charts, trades with mentor stars, settings form, run backtest, run history, save to GitHub (2026-12-07)
 
 ## 🔄 In Progress
-- [ ] Nothing in progress
+- [ ] Dashboard: first real use on the Mac, then commit it
 
 ## ⏭️ Next
 - [ ] Pull 5-10 sample trades (winners and losers) and check them on TradingView with mentor: does the bot see the same setups she would?

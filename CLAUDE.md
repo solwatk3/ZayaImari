@@ -10,6 +10,8 @@ A Python trading bot that finds and trades a 5-minute supply-and-demand day trad
 - Add an add-on: `uv add package-name`
 - Run the backtest: `cd backtest` then `uv run python backtest.py`
 - Set up on a new computer: `uv sync`
+- Open the dashboard: Spotlight > Zaya, or `.venv/bin/python dashboard/server.py`
+- Rebuild the Spotlight app after editing the launcher: `osacompile -o ~/Applications/Zaya.app ~/Claude_Projects/ZayaImari/zaya-launcher.applescript`
 - Alpaca PAPER keys live in `.env` in this folder (never committed to GitHub)
 - Terminal shortcut: `zaya` jumps here and turns on `.venv`
 
@@ -19,6 +21,11 @@ A Python trading bot that finds and trades a 5-minute supply-and-demand day trad
   - `strategy.py` - the 4-step setup rules (trend, break of structure, zone tap, entry)
   - `backtest.py` - replays past data and reports results to `results/`
   - `data_loader.py` - downloads and caches price data from Alpaca
+- `dashboard/` - the Zaya dashboard (local web page to view results, edit settings, run the backtest, save to GitHub)
+  - `server.py` - tiny local server (Python built-ins + pandas), http://127.0.0.1:4848 only
+  - `index.html` - the page (BookedUp colors). Charts use Chart.js saved in `vendor/`
+  - `run-history.jsonl` - every backtest run from the dashboard, with settings used and what changed (overfitting guard)
+  - `stars.json` - trades starred for mentor review; export goes to `docs/mentor-review.md`
 - `bot/` - empty placeholder folders for the live bot (`broker`, `data_feed`, `risk`, `strategies`, `bot_logging`, `tests`)
 - `docs/` - `progress.md`, `session-log.md`, and `memory.md` (decisions)
 

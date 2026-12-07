@@ -10,6 +10,13 @@ A Python trading bot that finds and trades a 5-minute supply-and-demand day trad
 
 Results print on screen and every trade is saved to `backtest/results/`.
 
+## The dashboard
+A local web page to see results, star trades for mentor review, change settings, run the backtest and save to GitHub.
+
+- Open it: Cmd+Space, type **Zaya**
+- Or in Terminal: `zaya` then `.venv/bin/python dashboard/server.py`
+- It only runs on this Mac and stops by itself after 2 hours of no use
+
 ## Secret keys
 Put your Alpaca PAPER keys in a file named `.env` in this folder:
 
