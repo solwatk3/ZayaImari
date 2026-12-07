@@ -25,10 +25,12 @@ Start it with the Zaya app (Spotlight), or in Terminal:
 """
 
 import ast
+import base64
 import json
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import threading
@@ -55,6 +57,45 @@ TOKEN_FILE = os.path.join(DASH_DIR, ".token")                 # gitignored
 STARS_FILE = os.path.join(DASH_DIR, "stars.json")             # trades starred for mentor review
 HISTORY_FILE = os.path.join(DASH_DIR, "run-history.jsonl")    # one line per backtest run
 REVIEW_FILE = os.path.join(PROJECT_DIR, "docs", "mentor-review.md")
+
+# The strategies the dashboard can show. Each has its own settings file,
+# backtest script, results files, starred trades and mentor review list.
+STRATEGIES = {
+    "sd": {
+        "name": "Supply & Demand",
+        "folder": "Supply and Demand",           # mentor-packages/Supply and Demand/
+        "detail": "5-min candles, QQQ and SPY",
+        "settings": SETTINGS_FILE,
+        "script": "backtest.py",
+        "prefix": "trades_",                     # results/trades_QQQ.csv
+        "stars": STARS_FILE,
+        "review": REVIEW_FILE,
+        "minutes": 5,
+    },
+    "ema": {
+        "name": "EMA Cross",
+        "folder": "EMA Cross",                   # mentor-packages/EMA Cross/
+        "detail": "1-min candles, MNQ (QQQ stand-in)",
+        "settings": os.path.join(BACKTEST_DIR, "ema_settings.py"),
+        "script": "ema_backtest.py",
+        "prefix": "ema_trades_",                 # results/ema_trades_MNQ.csv
+        "stars": os.path.join(DASH_DIR, "stars-ema.json"),
+        "review": os.path.join(PROJECT_DIR, "docs", "mentor-review-ema.md"),
+        "minutes": 1,
+    },
+}
+
+# Trades labelled MNQ were run on this stand-in symbol's price data.
+DATA_SYMBOL = {"MNQ": "QQQ"}
+
+
+def get_strategy(body):
+    """The strategy a button press is about (Supply & Demand if not given)."""
+    key = body.get("strategy") or "sd"
+    if key not in STRATEGIES:
+        raise ValueError("Unknown strategy.")
+    return dict(STRATEGIES[key], key=key)
+
 
 # Apps opened from Spotlight get a bare PATH, so add Homebrew's folders
 # (git lives there).
@@ -113,15 +154,18 @@ def write_json(path, data):
 
 # ==================== Results (from the trade CSV files) ====================
 
-def load_trades():
-    """Reads every backtest/results/trades_<SYMBOL>.csv into one table.
+def load_trades(st, folder=None):
+    """Reads every results file for this strategy (for example
+    backtest/results/trades_<SYMBOL>.csv) into one table.
+    folder = an archived run's folder instead of the latest results.
     Returns an empty table if there are no results yet."""
+    folder = folder or RESULTS_DIR
     tables = []
-    if os.path.isdir(RESULTS_DIR):
-        for name in sorted(os.listdir(RESULTS_DIR)):
-            if name.startswith("trades_") and name.endswith(".csv"):
+    if os.path.isdir(folder):
+        for name in sorted(os.listdir(folder)):
+            if name.startswith(st["prefix"]) and name.endswith(".csv"):
                 try:
-                    t = pd.read_csv(os.path.join(RESULTS_DIR, name))
+                    t = pd.read_csv(os.path.join(folder, name))
                 except (OSError, ValueError, pd.errors.EmptyDataError):
                     continue  # empty file = that symbol took no trades
                 if not t.empty:
@@ -136,9 +180,9 @@ def load_trades():
     return trades.sort_values("entry_time").reset_index(drop=True)
 
 
-def starting_capital():
-    """Reads STARTING_CAPITAL from settings.py (100000 if not found)."""
-    for s in read_settings():
+def starting_capital(st):
+    """Reads STARTING_CAPITAL from the strategy's settings (100000 if not found)."""
+    for s in read_settings(st):
         if s["name"] == "STARTING_CAPITAL":
             return float(s["value"])
     return 100000.0
@@ -163,7 +207,14 @@ def summarize(trades, start):
         longest = max(longest, streak)
 
     total = float(trades["profit"].sum())
+    # Costs, only in results files that record them (the EMA test does).
+    costs = None
+    if "commission" in trades and "slippage_cost" in trades:
+        costs = round(float(trades["commission"].sum() + trades["slippage_cost"].sum()), 2)
     return {
+        "avgWin": round(float(wins["profit"].mean()), 2) if len(wins) else 0.0,
+        "avgLoss": round(float(-losses["profit"].mean()), 2) if len(losses) else 0.0,
+        "costs": costs,
         "trades": int(len(trades)),
         "wins": int(len(wins)),
         "losses": int(len(losses)),
@@ -183,21 +234,23 @@ def summarize(trades, start):
     }
 
 
-def results():
-    """Everything the Results and Trades tabs need."""
-    trades = load_trades()
+def results(st, folder=None):
+    """Everything the Results and Trades tabs need, for one strategy.
+    folder = an archived run's folder instead of the latest results."""
+    folder = folder or RESULTS_DIR
+    trades = load_trades(st, folder)
     if trades.empty:
         return {"symbols": {}, "trades": [], "byHour": {}, "lastRun": None}
 
-    start = starting_capital()
+    start = starting_capital(st)
     symbols = {sym: summarize(t.reset_index(drop=True), start)
                for sym, t in trades.groupby("symbol", sort=True)}
 
     # Wins and losses by the hour the trade started (helps with "first hour only?").
     # Every hour of the trading window is listed, even ones with no trades.
-    sets = {s["name"]: s["value"] for s in read_settings()}
-    first_hour = int(str(sets.get("TRADE_WINDOW_START", "08:30"))[:2])
-    last_hour = int(str(sets.get("TRADE_WINDOW_END", "11:30"))[:2])
+    sets = {s["name"]: s["value"] for s in read_settings(st)}
+    first_hour = int(str(sets.get("TRADE_WINDOW_START", sets.get("ENTRY_WINDOW_START", "08:30")))[:2])
+    last_hour = int(str(sets.get("TRADE_WINDOW_END", sets.get("ENTRY_WINDOW_END", "11:30")))[:2])
     hours = set(range(first_hour, last_hour + 1)) | set(trades["entry_time"].dt.hour)
     by_hour = {}
     for hour in sorted(hours):
@@ -207,7 +260,7 @@ def results():
                           "lost": int((t["profit"] < 0).sum()),
                           "trades": int(len(t))}
 
-    stars = read_json(STARS_FILE, {})
+    stars = read_json(st["stars"], {})
     rows = []
     for r in trades.itertuples(index=False):
         key = trade_key(r.symbol, r.entry_time)
@@ -217,7 +270,7 @@ def results():
             "side": r.side,
             "entry": r.entry_time.strftime("%Y-%m-%d %H:%M"),
             "exit": r.exit_time.strftime("%H:%M"),
-            "shares": int(r.shares),
+            "shares": int(getattr(r, "shares", getattr(r, "contracts", 0))),
             "entryPrice": float(r.entry_price),
             "stopPrice": float(r.stop_price),
             "exitPrice": float(r.avg_exit_price),
@@ -231,11 +284,19 @@ def results():
             "target2": number_or_none(r, "target_2"),
             "zoneHigh": number_or_none(r, "zone_high"),
             "zoneLow": number_or_none(r, "zone_low"),
+            # Only in the EMA test's results.
+            "reason": text_or_empty(r, "exit_reason"),
+            "stopChanges": text_or_empty(r, "stop_changes"),
+            "mfeR": number_or_none(r, "mfe_r"),
+            "gross": number_or_none(r, "gross_profit"),
+            "costs": (number_or_none(r, "commission") or 0) + (number_or_none(r, "slippage_cost") or 0),
+            "swingPrice": number_or_none(r, "swing_price"),
+            "swingTime": text_or_empty(r, "swing_time")[11:16],
         })
 
     # When the results were last written (newest CSV file).
-    newest = max(os.path.getmtime(os.path.join(RESULTS_DIR, n))
-                 for n in os.listdir(RESULTS_DIR) if n.endswith(".csv"))
+    newest = max(os.path.getmtime(os.path.join(folder, n))
+                 for n in os.listdir(folder) if n.startswith(st["prefix"]) and n.endswith(".csv"))
     return {"symbols": symbols, "trades": rows, "byHour": by_hour,
             "lastRun": datetime.fromtimestamp(newest).strftime("%b %d, %Y %I:%M %p")}
 
@@ -252,26 +313,58 @@ def number_or_none(row, column):
     return None if value is None or pd.isna(value) else float(value)
 
 
+def text_or_empty(row, column):
+    """Text from a trade row, or "" if that column is missing or empty."""
+    value = getattr(row, column, None)
+    return "" if value is None or (not isinstance(value, str) and pd.isna(value)) else str(value)
+
+
 # ==================== Price candles (for the trade chart) ====================
 
 DATA_DIR = os.path.join(BACKTEST_DIR, "data")
-candle_cache = {}    # symbol -> (file name, table), so only the first chart is slow
+candle_cache = {}    # (symbol, minutes) -> (file name, table), so only the first chart is slow
+ema_cache = {}       # symbol -> (file name, settings file time, table with EMAs and VWAP)
 
 
-def load_candles(symbol):
-    """Reads the newest saved 5-minute candle file for a symbol (the one
-    data_loader.py downloaded), in Central Time. Kept in memory after."""
+def load_candles(symbol, minutes=5):
+    """Reads the newest saved candle file for a symbol and candle size (the
+    one data_loader.py downloaded), in Central Time. Kept in memory after."""
+    start = f"{symbol}_{minutes}min_"
     files = sorted(f for f in os.listdir(DATA_DIR)
-                   if f.startswith(symbol + "_5min_") and f.endswith(".csv")) if os.path.isdir(DATA_DIR) else []
+                   if f.startswith(start) and f.endswith(".csv")) if os.path.isdir(DATA_DIR) else []
     if not files:
-        raise ValueError(f"No saved price data for {symbol}. Run the backtest first.")
+        raise ValueError(f"No saved {minutes}-minute price data for {symbol}. Run the backtest first.")
     newest = files[-1]   # names end in the last date, so the last one is newest
-    if symbol not in candle_cache or candle_cache[symbol][0] != newest:
+    key = (symbol, minutes)
+    if key not in candle_cache or candle_cache[key][0] != newest:
         t = pd.read_csv(os.path.join(DATA_DIR, newest))
         t["timestamp"] = pd.to_datetime(t["timestamp"], utc=True).dt.tz_convert("America/Chicago")
+        # Regular market hours only, the same candles the backtests use.
+        clock = t["timestamp"].dt.strftime("%H:%M")
+        t = t[(clock >= "08:30") & (clock < "15:00")].reset_index(drop=True)
         t["day"] = t["timestamp"].dt.strftime("%Y-%m-%d")   # worked out once, for fast lookups
-        candle_cache[symbol] = (newest, t)
-    return candle_cache[symbol][1]
+        candle_cache[key] = (newest, t)
+    return candle_cache[key][1]
+
+
+def load_ema_candles(symbol, st):
+    """The 1-minute candles in MNQ size with the 9/21/50 EMAs and VWAP,
+    worked out by the strategy's own code so they match the backtest.
+    Worked out again if the data or ema_settings.py changes."""
+    import importlib
+    if BACKTEST_DIR not in sys.path:
+        sys.path.insert(0, BACKTEST_DIR)
+    raw = load_candles(symbol, st["minutes"])
+    newest = candle_cache[(symbol, st["minutes"])][0]
+    stamp = os.path.getmtime(st["settings"])
+    if symbol not in ema_cache or ema_cache[symbol][:2] != (newest, stamp):
+        import ema_settings
+        import ema_strategy
+        importlib.reload(ema_settings)      # pick up any settings you just saved
+        importlib.reload(ema_strategy)
+        t = ema_strategy.add_indicators(ema_strategy.to_mnq_prices(raw))
+        ema_cache[symbol] = (newest, stamp, t)
+    return ema_cache[symbol][2]
 
 
 # ==================== settings.py (read and edit) ====================
@@ -295,10 +388,10 @@ def split_value(rhs):
     return rhs.strip(), ""
 
 
-def read_settings():
+def read_settings(st):
     """Reads settings.py into a list of settings, each with its section,
     plain-English help (the comment lines above it), value and type."""
-    with open(SETTINGS_FILE, encoding="utf-8") as f:
+    with open(st["settings"], encoding="utf-8") as f:
         lines = f.read().split("\n")
 
     out = []
@@ -387,19 +480,19 @@ def to_python(name, new, old):
     return json.dumps(new)
 
 
-def save_settings(changes):
-    """Changes only the value part of each edited line in settings.py.
+def save_settings(changes, st):
+    """Changes only the value part of each edited line in the settings file.
     Comments, spacing and every other line stay exactly as they were."""
     if not isinstance(changes, dict) or not changes:
         raise ValueError("Nothing to save.")
-    current = {s["name"]: s["value"] for s in read_settings()}
+    current = {s["name"]: s["value"] for s in read_settings(st)}
     new_text = {}
     for name, value in changes.items():
         if name not in current:
             raise ValueError(f"Unknown setting: {name}")
         new_text[name] = to_python(name, value, current[name])
 
-    with open(SETTINGS_FILE, encoding="utf-8") as f:
+    with open(st["settings"], encoding="utf-8") as f:
         lines = f.read().split("\n")
     for i, line in enumerate(lines):
         m = ASSIGN_RE.match(line)
@@ -409,14 +502,15 @@ def save_settings(changes):
             # note) exactly as written. Only the value itself is swapped.
             rest = m.group(2)[len(value_text):]
             lines[i] = line[: m.start(2)] + new_text[m.group(1)] + rest
-    with open(SETTINGS_FILE, "w", encoding="utf-8") as f:
+    with open(st["settings"], "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
-    return {"message": f"Saved {len(new_text)} setting(s) to settings.py. Run the backtest to see the effect."}
+    name = os.path.basename(st["settings"])
+    return {"message": f"Saved {len(new_text)} setting(s) to {name}. Run the backtest to see the effect."}
 
 
-def settings_snapshot():
+def settings_snapshot(st):
     """Every setting's current value, for the run history."""
-    return {s["name"]: s["value"] for s in read_settings()}
+    return {s["name"]: s["value"] for s in read_settings(st)}
 
 
 # ==================== Run history (overfitting guard) ====================
@@ -436,36 +530,388 @@ def read_history():
     return runs
 
 
-def add_history(note):
-    """Logs a finished run: when, why, the settings used, what changed
-    since the last run, and the headline numbers."""
-    runs = read_history()
-    snap = settings_snapshot()
+ARCHIVE_DIR = os.path.join(DASH_DIR, "run-archive")    # gitignored: each run's trade files
+KEEP_RUNS = 50                                          # saved runs per strategy; older copies are trimmed
+
+
+def run_id(entry):
+    """A run's id. Runs logged before ids existed use their time."""
+    return entry.get("id") or ("old " + entry["when"])
+
+
+def archive_run(st, rid):
+    """Copies this strategy's latest results files into
+    dashboard/run-archive/<strategy>/<run id>/, so the run can still be
+    packaged after later runs overwrite the results. Keeps the newest
+    KEEP_RUNS runs and removes older copies."""
+    dest = os.path.join(ARCHIVE_DIR, st["key"], rid)
+    os.makedirs(dest, exist_ok=True)
+    for f in os.listdir(RESULTS_DIR):
+        if f.endswith(".csv") and (f.startswith(st["prefix"]) or (st["key"] == "ema" and f.startswith("ema_daily_"))):
+            shutil.copy2(os.path.join(RESULTS_DIR, f), os.path.join(dest, f))   # copy2 keeps the file times
+    saved = sorted(os.listdir(os.path.join(ARCHIVE_DIR, st["key"])))          # ids sort oldest first
+    for old in saved[:-KEEP_RUNS]:
+        shutil.rmtree(os.path.join(ARCHIVE_DIR, st["key"], old), ignore_errors=True)
+
+
+def strategy_runs(st):
+    """This strategy's logged runs, oldest first."""
+    return [r for r in read_history() if r.get("strategy", "sd") == st["key"]]
+
+
+def run_folder(st, entry, current_headline=None):
+    """Where a run's trade files are: its saved copy, or (for the newest run,
+    if its numbers still match) the latest results. None = not saved."""
+    saved = os.path.join(ARCHIVE_DIR, st["key"], run_id(entry))
+    if os.path.isdir(saved) and os.listdir(saved):
+        return saved
+    runs = strategy_runs(st)
+    if runs and run_id(runs[-1]) == run_id(entry):
+        if current_headline is None:
+            current_headline = headline_numbers(results(st))
+        if entry.get("results") == current_headline:
+            return RESULTS_DIR
+    return None
+
+
+def run_context(body):
+    """(strategy, results folder, run entry) for a button press. With no
+    "run" in the request it is the latest results (folder and entry None)."""
+    st = get_strategy(body)
+    rid = body.get("run")
+    if not rid:
+        return st, None, None
+    entry = next((r for r in strategy_runs(st) if run_id(r) == str(rid)), None)
+    if entry is None:
+        raise ValueError("That run is not in History anymore.")
+    folder = run_folder(st, entry)
+    if folder is None:
+        raise ValueError("This run's trades were not saved (it is from before runs were saved), so it cannot be packaged.")
+    return st, folder, entry
+
+
+def add_history(note, st):
+    """Logs a finished run: which strategy, when, why, the settings used,
+    what changed since that strategy's last run, and the headline numbers."""
+    runs = [r for r in read_history() if r.get("strategy", "sd") == st["key"]]
+    snap = settings_snapshot(st)
     prev = runs[-1]["settings"] if runs else {}
     changed = {k: [prev.get(k), v] for k, v in snap.items() if prev and prev.get(k) != v}
-    r = results()
+    r = results(st)
+    rid = datetime.now().strftime("%Y%m%d-%H%M%S")
     entry = {
+        "id": rid,
+        "strategy": st["key"],
         "when": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "note": note,
         "first": not runs,          # nothing to compare the first run to
         "changed": changed,
-        "results": {sym: {k: s[k] for k in ("trades", "winRate", "avgR", "profitFactor", "returnPct", "drawdown")}
-                    for sym, s in r["symbols"].items()},
+        "results": headline_numbers(r),
         "settings": snap,
+        # The written analysis (verdict + findings), compared with this strategy's run before.
+        "analysis": analyze(st, r, runs[-1] if runs else None, changed),
     }
     with open(HISTORY_FILE, "a", encoding="utf-8") as f:
         f.write(json.dumps(entry) + "\n")
+    archive_run(st, rid)
 
 
-def history():
-    """Past runs (newest first) plus how many happened in the last 7 days."""
-    runs = read_history()
+def history(st):
+    """One strategy's past runs (newest first) plus how many happened in
+    the last 7 days."""
+    runs = [r for r in read_history() if r.get("strategy", "sd") == st["key"]]
     week_ago = (datetime.now() - timedelta(days=7)).strftime("%Y-%m-%d %H:%M")
     recent = [r for r in runs if r["when"] >= week_ago]
     # Runs where at least one setting changed = tweaks.
     tweaks = [r for r in recent if r.get("changed")]
-    return {"runs": list(reversed(runs)), "runsThisWeek": len(recent),
+    # For each run: its id, whether it can be packaged, and packages made from it.
+    current = headline_numbers(results(st))
+    made = [p for p in read_json(PACKAGE_INDEX, []) if p.get("strategy") == st["key"]]
+    shown = []
+    for r in reversed(runs):
+        r = dict(r, id=run_id(r))
+        r["canPackage"] = run_folder(st, r, current) is not None
+        r["packages"] = [p for p in made if p.get("run") == r["id"]
+                         and os.path.exists(os.path.join(PACKAGES_DIR, p["zip"]))]
+        shown.append(r)
+    return {"runs": shown, "runsThisWeek": len(recent),
             "tweaksThisWeek": len(tweaks), "warnAt": TWEAK_WARNING_RUNS}
+
+
+def act_delete_run(body):
+    """Deletes one run from History and its saved trades. Packages already
+    made from it are kept. (The page asks you to confirm first.)"""
+    st = get_strategy(body)
+    rid = str(body.get("run", ""))
+    kept, found = [], None
+    for r in read_history():
+        if found is None and r.get("strategy", "sd") == st["key"] and run_id(r) == rid:
+            found = r
+        else:
+            kept.append(r)
+    if found is None:
+        raise ValueError("That run is not in History anymore.")
+    # Write to a temporary file first, then swap it in, so a crash cannot
+    # leave a half-written history file.
+    tmp = HISTORY_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        for r in kept:
+            f.write(json.dumps(r) + "\n")
+    os.replace(tmp, HISTORY_FILE)
+    shutil.rmtree(os.path.join(ARCHIVE_DIR, st["key"], rid), ignore_errors=True)
+    return {"message": f"Deleted the run from {found['when']}."}
+
+
+# ==================== Written analysis ("What the results say") ====================
+
+# Plain words for the EMA test's exit reasons.
+ENDING_WORDS = {
+    "initial stop hit": "hit the starting stop",
+    "breakeven hit": "were stopped at entry after reaching +1R",
+    "locked +1R hit": "were stopped at the locked +1R",
+    "trailing hit": "hit the trailing stop after +2R",
+    "end of day (2:55 PM close)": "were closed at 2:55 PM",
+    "end of day (market closed early)": "were closed early on a short market day",
+}
+
+
+def hour_label(hour):
+    """13 -> '1 PM'."""
+    return f"{(hour - 1) % 12 + 1} {'AM' if hour < 12 else 'PM'}"
+
+
+def headline_numbers(res):
+    """The few numbers per symbol kept in the run history."""
+    return {sym: {k: s[k] for k in ("trades", "winRate", "avgR", "profitFactor", "returnPct", "drawdown")}
+            for sym, s in res["symbols"].items()}
+
+
+def analyze(st, res, prev_run, changed):
+    """Writes a short plain-English analysis of one strategy's results.
+    Every finding is a fixed check worked out from the numbers (no guessing).
+    prev_run = the run to compare with (or None), changed = settings changed
+    since that run.
+    Returns {"verdict": {tone, headline, sub}, "findings": [...]}, where each
+    finding is {kind, tone, headline, title, text}:
+      tone     - "bad" (a problem), "watch", "good" or "info"
+      headline - a few punchy words for the top-3 cards
+      title    - a plain label, text - the full sentence(s)
+    The page shows the verdict as a banner and the 3 most important findings."""
+    trades = load_trades(st)
+    if trades.empty:
+        return {"verdict": None, "findings": []}
+    out = []
+
+    def add(kind, tone, headline, title, text):
+        out.append({"kind": kind, "tone": tone, "headline": headline, "title": title, "text": text})
+
+    syms = res["symbols"]
+    scope = "" if len(syms) == 1 else " (all symbols together)"
+    n = len(trades)
+    wins, losses = trades[trades["profit"] > 0], trades[trades["profit"] < 0]
+
+    # ---- The verdict banner: all trades together ----
+    total = trades["profit"].sum()
+    gross_win, gross_loss = wins["profit"].sum(), -losses["profit"].sum()
+    pf = gross_win / gross_loss if gross_loss > 0 else None
+    if pf is None:
+        tone, headline = "watch", "Never lost a trade: too good to be true"
+    elif pf < 0.9:
+        tone, headline = "bad", "Losing money: no edge"
+    elif pf < 1.1:
+        tone, headline = "watch", "Roughly break-even: no real edge yet"
+    elif pf < 1.5:
+        tone, headline = "good", "Small edge: worth a closer look"
+    else:
+        tone, headline = "watch", "Strong edge: double-check it before trusting it"
+    if len(syms) == 1:
+        s = next(iter(syms.values()))
+        sub = (f"{money_text(s['profit'])} over {s['trades']:,} trades ({s['returnPct']:+.1f}%), "
+               f"profit factor {'n/a' if pf is None else f'{pf:.2f}'}")
+    else:
+        def pf_text(v):
+            """Profit factor as text ('n/a' if there were no losses)."""
+            return "n/a" if v is None else f"{v:.2f}"
+        sub = "  |  ".join(f"{sym} {money_text(s['profit'])} (profit factor {pf_text(s['profitFactor'])})"
+                           for sym, s in syms.items())
+    if n < 30:
+        tone, sub = "watch", sub + f". Only {n} trades: too few to trust either way"
+    verdict = {"tone": tone, "headline": headline, "sub": sub, "change": ""}
+
+    # Results per symbol, only when there is more than one (else the banner says it).
+    if len(syms) > 1:
+        for sym, s in syms.items():
+            spf = s["profitFactor"]
+            add("money" if s["profit"] >= 0 else "loss", "info",
+                f"{sym}: {money_text(s['profit'])}", f"{sym} results",
+                f"{money_text(s['profit'])} over {s['trades']} trades ({s['returnPct']:+.1f}%), "
+                f"profit factor {'n/a' if spf is None else f'{spf:.2f}'}.")
+
+    # ---- Win rate compared with the win rate it needs to break even ----
+    if len(wins) and len(losses):
+        avg_win, avg_loss = wins["profit"].mean(), -losses["profit"].mean()
+        need = avg_loss / (avg_win + avg_loss) * 100
+        have = len(wins) / n * 100
+        gap = have - need
+        if gap > 5:
+            tone, head = "good", "Wins often enough to profit"
+        elif gap > 0:
+            tone, head = "watch", "Barely wins often enough"
+        elif gap > -5:
+            tone, head = "watch", "Just short of the win rate it needs"
+        else:
+            tone, head = "bad", "Doesn't win often enough"
+        add("winrate", tone, head, "Win rate vs what it needs",
+            f"Wins {have:.0f}% of trades and needs about {need:.0f}% to break even "
+            f"(average win {money_text(avg_win)}, average loss {money_text(avg_loss)}){scope}.")
+
+    # ---- Trading costs (only results that record them) ----
+    if {"commission", "slippage_cost", "gross_profit"} <= set(trades.columns):
+        gross = trades["gross_profit"].sum()
+        costs = trades["commission"].sum() + trades["slippage_cost"].sum()
+        if gross > 0 and total < 0:
+            tone, head = "bad", "Costs flipped it to a loss"
+            text = (f"Made {money_text(gross)} before costs. {money_text(costs)} in commissions and slippage "
+                    f"(about {money_text(costs / n)} a trade) turned it into {money_text(total)}.")
+        elif gross > 0:
+            share = costs / gross * 100
+            tone, head = ("watch", "Costs eat most of the profit") if share > 50 else ("good", "Costs are manageable")
+            text = f"Costs ({money_text(costs)}, about {money_text(costs / n)} a trade) took {share:.0f}% of the {money_text(gross)} made before costs."
+        else:
+            tone, head = "bad", "Losing even before costs"
+            text = f"Lost {money_text(gross)} before costs. Costs ({money_text(costs)}) made it worse, but they are not the main problem."
+        add("costs", tone, head, "Trading costs", text)
+
+    # ---- How trades ended ----
+    if "exit_reason" in trades:
+        shares = trades["exit_reason"].value_counts(normalize=True)
+        stop = shares.get("initial stop hit", 0)
+        eod = shares.get("end of day (2:55 PM close)", 0)
+        text = "; ".join(f"{v * 100:.0f}% {ENDING_WORDS.get(k, k)}" for k, v in shares.head(3).items()) + "."
+        if stop >= 0.5:
+            tone, head = "bad", "Most trades hit the starting stop"
+        elif eod >= 0.2:
+            tone, head = "watch", "Many trades just run out of time"
+            text += f" {eod * 100:.0f}% never reached their stop or a profit step before 2:55 PM."
+        else:
+            tone, head = "info", "How trades ended"
+        add("exits", tone, head, "How trades ended", text)
+    else:
+        stopped = (trades["r_multiple"] <= -0.9).mean() * 100
+        both = (trades["r_multiple"] >= 1.2).mean() * 100
+        first = (trades["hit_target_1"] & (trades["r_multiple"] > 0.05) & (trades["r_multiple"] < 1.2)).mean() * 100
+        tone, head = ("bad", "Most trades hit the full stop") if stopped >= 50 else ("info", "How trades ended")
+        add("exits", tone, head, "How trades ended",
+            f"{stopped:.0f}% hit the stop for a full loss, {first:.0f}% hit only the first target, "
+            f"and {both:.0f}% hit both targets{scope}.")
+
+    # ---- Buys vs sells ----
+    sides = trades.groupby("side")["profit"].agg(["count", "sum"])
+    if len(sides) == 2:
+        lo, sh = sides.loc["long"], sides.loc["short"]
+        if lo["sum"] > 0 and sh["sum"] > 0:
+            tone, head = "good", "Both buys and sells made money"
+        elif lo["sum"] <= 0 and sh["sum"] <= 0:
+            tone, head = "bad", "Both buys and sells lost"
+        else:
+            tone, head = "watch", f"Only {'buys' if lo['sum'] > sh['sum'] else 'sells'} made money"
+        add("sides", tone, head, "Buys vs sells",
+            f"Buys {money_text(lo['sum'])} over {int(lo['count']):,} trades. "
+            f"Sells {money_text(sh['sum'])} over {int(sh['count']):,} trades{scope}.")
+
+    # ---- Time of day ----
+    hours = trades.groupby(trades["entry_time"].dt.hour)["profit"].agg(["count", "sum"])
+    busy = hours[hours["count"] >= max(10, n * 0.05)]
+    empty = [h for h, v in res["byHour"].items() if v["trades"] == 0]
+    if len(busy) >= 2:
+        best, worst = busy["sum"].idxmax(), busy["sum"].idxmin()
+        best_word = "Best" if busy.loc[best, "sum"] > 0 else "Least bad"
+        text = (f"{best_word} hour to start a trade: {hour_label(best)} ({money_text(busy.loc[best, 'sum'])}). "
+                f"Worst: {hour_label(worst)} ({money_text(busy.loc[worst, 'sum'])}).")
+        if empty:
+            text += f" No trades at {', '.join(empty)}, even though the trading window allows it."
+            add("hours", "watch", f"No trades at {', '.join(empty)}", "Time of day", text)
+        else:
+            add("hours", "info", f"Best {hour_label(best)}, worst {hour_label(worst)}", "Time of day", text)
+
+    # ---- Stop distance (only results that record it) ----
+    if "stop_points" in trades:
+        med, big = trades["stop_points"].median(), trades["stop_points"].max()
+        wide = int((trades["stop_points"] > 3 * med).sum())
+        cap = next((x["value"] for x in read_settings(st) if x["name"] == "MAX_STOP_POINTS"), 0) or 0
+        if wide:
+            advice = (f"MAX_STOP_POINTS is already {cap:g}, so nothing bigger than that was taken." if cap
+                      else "A max stop distance (MAX_STOP_POINTS) would skip those.")
+            add("stops", "watch" if cap else "bad", "Some stops are huge", "Stop distance",
+                f"Typical stop {med:.1f} points, but {wide} trades were over {3 * med:.0f} points "
+                f"(biggest {big:,.0f}). " + advice)
+        else:
+            add("stops", "good", "Stop sizes look steady", "Stop distance",
+                f"Typical stop {med:.1f} points, biggest {big:,.1f}.")
+
+    # ---- Rough patches ----
+    dd = max(s["drawdown"] for s in syms.values())
+    streak = max(s["longestLosing"] for s in syms.values())
+    tone, head = (("bad", "Deep drop from the high point") if dd >= 30 else
+                  ("watch", "Noticeable drop from the high point") if dd >= 15 else
+                  ("good", "Drops stay small"))
+    add("drawdown", tone, head, "Rough patches",
+        f"Worst drop {dd}% of the account. Longest losing streak {streak} trades in a row. "
+        "Could you sit through that live?")
+
+    # ---- Year by year ----
+    years = trades.groupby(trades["entry_time"].dt.year)["profit"].sum()
+    if len(years) >= 2:
+        good = int((years > 0).sum())
+        share = good / len(years)
+        tone, head = (("good", "Made money most years") if share >= 0.7 else
+                      ("watch", "Up and down year to year") if share >= 0.4 else
+                      ("bad", "Lost money most years"))
+        add("years", tone, head, "Year by year",
+            f"Made money in {good} of {len(years)} years. Best {years.idxmax()} ({money_text(years.max())}), "
+            f"worst {years.idxmin()} ({money_text(years.min())}).")
+
+    # ---- Compared with the run before (also a short line in the banner) ----
+    if prev_run:
+        before, now = prev_run.get("results", {}), headline_numbers(res)
+        lines, short = [], []
+        for sym in now:
+            if sym not in before:
+                continue
+            a, b = before[sym], now[sym]
+            fmt = lambda v: "n/a" if v is None else f"{v:.2f}"
+            lines.append(f"{sym}: win rate {a['winRate']}% -> {b['winRate']}%, profit factor "
+                         f"{fmt(a['profitFactor'])} -> {fmt(b['profitFactor'])}, return {a['returnPct']:+.1f}% -> "
+                         f"{b['returnPct']:+.1f}%, trades {a['trades']} -> {b['trades']}.")
+            short.append((f"{sym} " if len(now) > 1 else "") + f"profit factor {fmt(a['profitFactor'])} -> {fmt(b['profitFactor'])}")
+        if lines:
+            what = ("Settings changed: " + "; ".join(f"{k} {v[0]} -> {v[1]}" for k, v in changed.items()) + "."
+                    if changed else "No settings changed.")
+            add("compare", "info", "Since the last run", f"Compared with the run on {prev_run['when']}",
+                " ".join(lines) + " " + what)
+            same = all(before.get(sym) == now[sym] for sym in now)
+            verdict["change"] = "Since last run: same results" if same else "Since last run: " + ", ".join(short)
+
+    # ---- Always last: the overfitting reminder ----
+    add("note", "info", "Before you change anything", "Before you change anything",
+        "These are past results. Check what stands out with your mentor first, and change one setting at a "
+        "time. Tuning settings until the past looks good is overfitting, and it rarely holds up live.")
+    return {"verdict": verdict, "findings": out}
+
+
+def current_analysis(st, res):
+    """The analysis for the results on screen. If the newest logged run IS
+    these results, compare with the run before it; otherwise compare with
+    the newest logged run."""
+    runs = [r for r in read_history() if r.get("strategy", "sd") == st["key"]]
+    if runs and runs[-1].get("results") == headline_numbers(res):
+        return analyze(st, res, runs[-2] if len(runs) > 1 else None, runs[-1].get("changed") or {})
+    prev = runs[-1] if runs else None
+    changed = {}
+    if prev:
+        snap = settings_snapshot(st)
+        changed = {k: [prev["settings"].get(k), v] for k, v in snap.items() if prev["settings"].get(k) != v}
+    return analyze(st, res, prev, changed)
 
 
 # ==================== Background jobs ====================
@@ -523,12 +969,493 @@ def git_info():
     return info
 
 
+# ==================== Mentor package (PDF + images + data, zipped) ====================
+
+PACKAGES_DIR = os.path.join(PROJECT_DIR, "mentor-packages")   # gitignored
+MAX_PACKAGE_STARS = 20               # starred trade charts per package (each one takes a moment)
+PACKAGE_BODY_LIMIT = 40_000_000      # chart images are big, so this one action may send up to 40 MB
+PNG_RE = re.compile(r"data:image/png;base64,([A-Za-z0-9+/=]+)")
+IMAGE_NAME_RE = re.compile(r"[a-z0-9-]{1,40}")
+last_package = {}                    # paths of the newest package, for the Open buttons
+PACKAGE_INDEX = os.path.join(DASH_DIR, "packages.json")   # gitignored: every package made, and its run
+
+# Brand colors for the PDF (same as the dashboard), as (red, green, blue).
+INK = (17, 17, 17)
+GOLD = (201, 162, 39)
+MUTED = (107, 107, 107)
+SOFT = (250, 248, 245)
+WIN_RGB = (30, 123, 69)
+LOSS_RGB = (179, 38, 30)
+
+
+def save_png(data_url, path):
+    """Checks that a chart image from the page really is a PNG, then saves it."""
+    m = PNG_RE.fullmatch(str(data_url or ""))
+    if not m:
+        raise ValueError("A chart image was not a PNG picture.")
+    with open(path, "wb") as f:
+        f.write(base64.b64decode(m.group(1)))
+
+
+def pdf_text(value):
+    """The PDF's built-in font only knows basic Western letters, so any other
+    character (curly quotes, emoji) becomes a plain one or a ?."""
+    text = str(value).replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"')
+    return text.replace("\u2013", "-").replace("\u2014", "-").encode("latin-1", "replace").decode("latin-1")
+
+
+def money_text(n):
+    """-1234.5 -> '-$1,234.50'."""
+    return ("-" if n < 0 else "") + f"${abs(n):,.2f}"
+
+
+SAMPLE_COUNT = 10    # sample trades picked for the mentor in every package
+
+# How many of each kind of trade to pick, best mix for checking the rules.
+# Each entry: (how many, why it was picked, test on one trade row).
+SAMPLE_PLAN = {
+    "ema": [
+        (3, "a trade that hit the starting stop (a loss)", lambda t: t["reason"] == "initial stop hit"),
+        (3, "a winner that reached +2R, then hit the trailing stop", lambda t: t["reason"] == "trailing hit"),
+        (2, "a trade stopped at entry after reaching +1R", lambda t: t["reason"] == "breakeven hit"),
+        (2, "a trade closed at 2:55 PM", lambda t: t["reason"].startswith("end of day")),
+    ],
+    "sd": [
+        (4, "a trade that hit the stop (a full loss)", lambda t: t["r"] <= -0.9),
+        (3, "a trade that hit only the first target", lambda t: t["hitT1"] and 0.05 < t["r"] < 1.2),
+        (3, "a winner that hit both targets", lambda t: t["r"] >= 1.2),
+    ],
+}
+
+
+def sample_trades(st, res):
+    """Picks SAMPLE_COUNT trades for the mentor to check against the chart:
+    a fixed mix of winners, losers and each way a trade can end, spread
+    evenly across the whole test (no randomness, so the same results always
+    give the same picks). Returns [{key, why}] in date order."""
+    rows = res["trades"]                     # already in date order
+    picked, used = [], set()
+
+    def spread(pool, k):
+        """k trades evenly spaced through pool: the middle of each equal slice,
+        so picks land across the whole test instead of bunching at the ends."""
+        if k <= 0 or not pool:
+            return []
+        if len(pool) <= k:
+            return pool
+        return [pool[int((j + 0.5) * len(pool) / k)] for j in range(k)]
+
+    for k, why, test in SAMPLE_PLAN.get(st["key"], []):
+        pool = [t for t in rows if t["key"] not in used and test(t)]
+        for t in spread(pool, k):
+            picked.append({"key": t["key"], "why": why})
+            used.add(t["key"])
+    # Not enough of some kind: fill up with trades spread across the test.
+    rest = [t for t in rows if t["key"] not in used]
+    for t in spread(rest, SAMPLE_COUNT - len(picked)):
+        picked.append({"key": t["key"], "why": "a trade from another part of the test"})
+    order = {t["key"]: i for i, t in enumerate(rows)}
+    return sorted(picked[:SAMPLE_COUNT], key=lambda p: order[p["key"]])
+
+
+def make_report_class():
+    """The PDF layout: a thin header line and page numbers on every page.
+    Made inside a function so the dashboard still starts if fpdf2 is missing."""
+    from fpdf import FPDF
+
+    class Report(FPDF):
+        title_text = ""
+
+        def header(self):
+            self.set_font("Helvetica", "", 8)
+            self.set_text_color(*MUTED)
+            self.cell(0, 6, pdf_text(self.title_text), new_x="LMARGIN", new_y="NEXT")
+            self.ln(2)
+
+        def footer(self):
+            self.set_y(-12)
+            self.set_font("Helvetica", "", 8)
+            self.set_text_color(*MUTED)
+            self.cell(0, 6, f"Page {self.page_no()}  |  Past results do not guarantee future results.", align="C")
+
+    return Report
+
+
+def heading(pdf, text, size=16):
+    """A section title in the brand ink color with a gold rule under it."""
+    pdf.set_font("Helvetica", "B", size)
+    pdf.set_text_color(*INK)
+    pdf.cell(0, size * 0.55, pdf_text(text), new_x="LMARGIN", new_y="NEXT")
+    pdf.set_draw_color(*GOLD)
+    pdf.set_line_width(0.6)
+    pdf.line(pdf.l_margin, pdf.get_y() + 1, pdf.l_margin + 40, pdf.get_y() + 1)
+    pdf.ln(4)
+
+
+def body_text(pdf, text, size=10, color=INK, bold=False):
+    """A wrapped paragraph."""
+    pdf.set_font("Helvetica", "B" if bold else "", size)
+    pdf.set_text_color(*color)
+    pdf.multi_cell(0, size * 0.5, pdf_text(text), new_x="LMARGIN", new_y="NEXT")
+
+
+def fit_image(pdf, path, max_h):
+    """Places an image at the current spot, as wide as the page allows but
+    no taller than max_h (mm), keeping its shape. Moves below it."""
+    from PIL import Image
+    with Image.open(path) as im:
+        w_px, h_px = im.size
+    max_w = pdf.w - pdf.l_margin - pdf.r_margin
+    w = min(max_w, max_h * w_px / h_px)
+    h = w * h_px / w_px
+    pdf.image(path, x=pdf.l_margin + (max_w - w) / 2, y=pdf.get_y(), w=w, h=h)
+    pdf.set_y(pdf.get_y() + h + 4)
+
+
+def simple_table(pdf, rows, widths, font_size=9):
+    """A table with a dark heading row. rows[0] is the heading."""
+    from fpdf.fonts import FontFace
+    pdf.set_font("Helvetica", "", font_size)
+    pdf.set_text_color(*INK)
+    head = FontFace(emphasis="BOLD", color=GOLD, fill_color=INK)
+    with pdf.table(col_widths=widths, headings_style=head, line_height=font_size * 0.6,
+                   cell_fill_color=SOFT, cell_fill_mode="ROWS", borders_layout="HORIZONTAL_LINES") as table:
+        for row in rows:
+            r = table.row()
+            for cell in row:
+                r.cell(pdf_text(cell))
+    pdf.ln(4)
+
+
+def trade_page(pdf, label, t, trade_images, why):
+    """One PDF page for one trade: what happened, Sol's note, why it was
+    picked (sample trades), and its candle chart."""
+    pdf.add_page()
+    won = t["profit"] > 0
+    heading(pdf, f"{label}: {t['symbol']} {'buy (long)' if t['side'] == 'long' else 'sell (short)'}, {t['entry']} CT")
+    pdf.set_font("Helvetica", "B", 12)
+    pdf.set_text_color(*(WIN_RGB if won else LOSS_RGB))
+    pdf.cell(0, 7, pdf_text(f"{'Made' if won else 'Lost'} {money_text(abs(t['profit']))} ({t['r']:+.2f} R)"),
+             new_x="LMARGIN", new_y="NEXT")
+    facts = f"Entry {t['entryPrice']:.2f}  |  Stop {t['stopPrice']:.2f}  |  Exit {t['exitPrice']:.2f} at {t['exit']}"
+    if t.get("reason"):
+        facts += f"  |  Ended: {t['reason']}"
+    if t.get("mfeR") is not None:
+        facts += f"  |  Best move: {t['mfeR']:+.2f} R"
+    body_text(pdf, facts, 10)
+    if why:
+        body_text(pdf, "Picked as an example of " + why + ".", 10, MUTED)
+    if t.get("note"):
+        pdf.set_fill_color(248, 232, 238)
+        pdf.set_font("Helvetica", "B", 10)
+        pdf.set_text_color(*INK)
+        pdf.multi_cell(0, 6, pdf_text("Sol's note: " + t["note"]), fill=True, new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(2)
+    if t["key"] in trade_images:
+        fit_image(pdf, trade_images[t["key"]], 145)
+
+
+def build_pdf(path, st, res, last_run, starred, trade_images, chart_images, settings_list, analysis=None, samples=None,
+              package_title=""):
+    """Writes the mentor report PDF."""
+    Report = make_report_class()
+    pdf = Report(orientation="L", format="Letter")
+    pdf.title_text = (f"ZayaImari backtest report  |  {package_title or st['name']}  |  {st['name']} ({st['detail']})"
+                      f"  |  made {datetime.now():%b %d, %Y}")
+    pdf.set_auto_page_break(True, margin=16)
+    pdf.set_margins(14, 10, 14)
+
+    # ---- Page 1: summary ----
+    pdf.add_page()
+    pdf.set_font("Helvetica", "B", 26)
+    pdf.set_text_color(*INK)
+    pdf.cell(0, 13, pdf_text(f"Backtest report: {st['name']}"), new_x="LMARGIN", new_y="NEXT")
+    if package_title:
+        body_text(pdf, package_title, 15, INK, bold=True)
+    body_text(pdf, f"{st['detail']}. Results last updated {res['lastRun']}.", 11, MUTED)
+    pdf.ln(4)
+
+    heading(pdf, "Headline numbers")
+    is_ema = st["key"] == "ema"
+    names = ["Symbol", "Dates", "Trades", "Win rate", "Avg per trade", "Profit factor", "Net profit", "Return", "Worst drop"]
+    if is_ema:
+        names += ["Avg win", "Avg loss", "Costs"]
+    rows = [names]
+    # Relative column widths, so dates and trade counts fit on one line.
+    widths = (12, 34, 22, 13, 15, 14, 19, 13, 15) + ((16, 16, 16) if is_ema else ())
+    for sym, s in res["symbols"].items():
+        row = [sym, f"{s['first']} to {s['last']}", f"{s['trades']} ({s['wins']} won)", f"{s['winRate']}%",
+               f"{s['avgR']:+.2f} R", "n/a" if s["profitFactor"] is None else f"{s['profitFactor']:.2f}",
+               money_text(s["profit"]), f"{s['returnPct']:+.1f}%", f"{s['drawdown']}%"]
+        if is_ema:
+            row += [money_text(s["avgWin"]), money_text(-s["avgLoss"]), money_text(s["costs"] or 0)]
+        rows.append(row)
+    simple_table(pdf, rows, widths, 8)
+    body_text(pdf, "Profit factor above 1.00 means it made money. R = the amount risked on a trade "
+                   "(for example +2.00 R = made twice what was risked).", 9, MUTED)
+    pdf.ln(4)
+
+    if analysis and analysis.get("verdict"):
+        heading(pdf, "What the results say")
+        v = analysis["verdict"]
+        body_text(pdf, v["headline"], 13, LOSS_RGB if v["tone"] == "bad" else WIN_RGB if v["tone"] == "good" else INK, bold=True)
+        body_text(pdf, v["sub"] + (".  " + v["change"] if v["change"] else ""), 9.5, MUTED)
+        pdf.ln(2)
+        for a in analysis["findings"]:
+            body_text(pdf, a["headline"], 10, INK, bold=True)
+            body_text(pdf, a["text"], 9.5)
+            pdf.ln(1.5)
+        pdf.ln(2)
+
+    heading(pdf, "This run")
+    if last_run:
+        body_text(pdf, f"Run on {last_run['when']}. Why: {last_run.get('note') or '(no note)'}", 10)
+        changed = last_run.get("changed") or {}
+        if changed:
+            body_text(pdf, "Settings changed since the run before: " +
+                      "; ".join(f"{k}: {v[0]} -> {v[1]}" for k, v in changed.items()), 10)
+        elif not last_run.get("first"):
+            body_text(pdf, "No settings changed since the run before.", 10)
+    else:
+        body_text(pdf, "This run was started outside the dashboard, so there is no run note.", 10)
+    pdf.ln(2)
+    body_text(pdf, f"Starred for your review: {len(starred)} trade(s), plus {len(samples or [])} sample trades picked "
+                   "by the dashboard, each with its own chart page below. "
+                   "The full settings list is on the last page. The data/ folder in the package has every trade "
+                   "as a spreadsheet (CSV).", 10)
+
+    # ---- Results charts ----
+    money = [p for n, p in chart_images if n.startswith("money")]
+    others = [p for n, p in chart_images if not n.startswith("money")]
+    if money:
+        pdf.add_page()
+        heading(pdf, "Did the money grow?")
+        body_text(pdf, "Money made or lost since the start. Above the dashed line = making money, below = losing.", 9, MUTED)
+        pdf.ln(2)
+        for p in money:
+            fit_image(pdf, p, 150 / max(len(money), 1))
+    if others:
+        pdf.add_page()
+        heading(pdf, "When trades won and how they ended")
+        for p in others:
+            fit_image(pdf, p, 78)
+
+    # ---- One page per starred trade, then one per sample trade ----
+    for i, t in enumerate(starred, 1):
+        trade_page(pdf, f"Starred trade {i} of {len(starred)}", t, trade_images, None)
+    if samples:
+        pdf.add_page()
+        heading(pdf, f"{len(samples)} sample trades, picked by the dashboard")
+        body_text(pdf, "A fixed mix of winners, losers and each way a trade can end, spread across the whole test. "
+                       "For each one: would you have taken this trade? Did the bot read the chart the way you would?", 10)
+        pdf.ln(2)
+        by_key = {t["key"]: t for t in res["trades"]}
+        rows = [["#", "Trade (CT)", "Side", "Result", "Why it was picked"]]
+        for i, smp in enumerate(samples, 1):
+            t = by_key[smp["key"]]
+            rows.append([str(i), t["entry"], t["side"], f"{money_text(t['profit'])} ({t['r']:+.2f} R)", smp["why"]])
+        simple_table(pdf, rows, (6, 30, 12, 26, 90), 9)
+        for i, smp in enumerate(samples, 1):
+            trade_page(pdf, f"Sample trade {i} of {len(samples)}", by_key[smp["key"]], trade_images, smp["why"])
+
+    # ---- Settings appendix ----
+    pdf.add_page()
+    heading(pdf, f"Settings used ({os.path.basename(st['settings'])})")
+    rows = [["Setting", "Value", "What it does"]]
+    for s in settings_list:
+        value = "empty" if s["value"] is None else (", ".join(s["value"]) if isinstance(s["value"], list) else s["value"])
+        rows.append([s["name"], str(value), s["help"]])
+    simple_table(pdf, rows, (55, 30, 165), 8)
+
+    pdf.output(path)
+
+
+def package_name(raw):
+    """Cleans the name typed for a package so it is a safe file name:
+    letters, numbers, spaces, - _ and . only, at most 60 characters."""
+    name = str(raw or "").replace("&", " and ")          # "S&D" reads "S and D", not "S D"
+    name = re.sub(r"[^A-Za-z0-9 ._-]+", " ", name)
+    name = re.sub(r"\s+", " ", name).strip(" .-_")[:60].strip()
+    return name or "Mentor package"
+
+
+def run_settings(st, entry):
+    """A past run's settings in the same shape as read_settings(), using
+    the help text from today's settings file."""
+    now = {item["name"]: item for item in read_settings(st)}
+    out = []
+    for name, value in (entry.get("settings") or {}).items():
+        base = now.get(name, {"name": name, "section": "", "help": ""})
+        out.append(dict(base, value=value))
+    return out
+
+
+def act_make_package(body):
+    """Builds a mentor package for the strategy on screen:
+    mentor-packages/<strategy>/<date> <name>/ with <date> <name>.pdf,
+    images/ and data/, plus <date> <name>.zip (to send) in the same folder."""
+    global last_package
+    st, run_dir, run_entry = run_context(body)
+    try:
+        import fpdf  # noqa: F401  (only checking it is installed)
+    except ImportError:
+        raise ValueError("The PDF add-on is not installed on this Mac yet. In Terminal type: zaya  then  uv sync  "
+                         "then quit and reopen Zaya.")
+    res = results(st, run_dir)
+    if not res["trades"]:
+        raise ValueError("No results yet. Run the backtest first.")
+    # Which logged run this package is from (the latest results count as the
+    # newest run when its numbers match).
+    if run_entry is None:
+        runs = strategy_runs(st)
+        if runs and runs[-1].get("results") == headline_numbers(res):
+            run_entry = runs[-1]
+
+    # A fresh folder in the strategy's own folder, named "<date> <your name>".
+    # The date comes first so packages sort in date order. If that name is
+    # already used today, " 2", " 3"... is added so nothing is overwritten.
+    title = package_name(body.get("name"))
+    strat_dir = os.path.join(PACKAGES_DIR, st["folder"])
+    os.makedirs(strat_dir, exist_ok=True)
+    base = f"{datetime.now():%Y-%m-%d} {title}"
+    name, n = base, 2
+    while os.path.exists(os.path.join(strat_dir, name)) or os.path.exists(os.path.join(strat_dir, name + ".zip")):
+        name, n = f"{base} {n}", n + 1
+    folder = os.path.join(strat_dir, name)
+    img_dir, data_dir = os.path.join(folder, "images"), os.path.join(folder, "data")
+    os.makedirs(img_dir, exist_ok=True)
+    os.makedirs(data_dir, exist_ok=True)
+
+    # 1. Results chart images from the page.
+    chart_images = []
+    for img_name, data_url in (body.get("charts") or {}).items():
+        if not IMAGE_NAME_RE.fullmatch(img_name):
+            raise ValueError("Unexpected chart name.")
+        path = os.path.join(img_dir, img_name + ".png")
+        save_png(data_url, path)
+        chart_images.append((img_name, path))
+
+    # 2. Starred trades (capped) and their chart images.
+    stars = read_json(st["stars"], {})
+    starred = [t for t in res["trades"] if t["key"] in stars][:MAX_PACKAGE_STARS]
+    samples = sample_trades(st, res)
+    sample_keys = {smp["key"] for smp in samples}
+    wanted = {t["key"] for t in starred} | sample_keys
+    trade_images = {}
+    for n, item in enumerate((body.get("trades") or [])[:MAX_PACKAGE_STARS + SAMPLE_COUNT], 1):
+        key = str(item.get("key", ""))
+        if key not in wanted or key in trade_images:
+            continue
+        kind = "starred" if key in stars else "sample"
+        path = os.path.join(img_dir, f"{kind}-{n:02d}-" + re.sub(r"[^A-Za-z0-9]+", "-", key).strip("-").lower() + ".png")
+        save_png(item.get("image"), path)
+        trade_images[key] = path
+
+    # 3. Data: every trade, the starred ones with notes, daily results, settings.
+    trades = load_trades(st, run_dir)
+    trades.to_csv(os.path.join(data_dir, "all-trades.csv"), index=False)
+    keys = trades.apply(lambda r: trade_key(r["symbol"], r["entry_time"]), axis=1)
+    star_keys = {t["key"] for t in starred}
+    picked = trades[keys.isin(star_keys)].copy()
+    picked.insert(0, "sol_note", keys[keys.isin(star_keys)].map(lambda k: stars.get(k, {}).get("note", "")))
+    picked.to_csv(os.path.join(data_dir, "starred-trades.csv"), index=False)
+    why = {smp["key"]: smp["why"] for smp in samples}
+    sampled = trades[keys.isin(sample_keys)].copy()
+    sampled.insert(0, "why_picked", keys[keys.isin(sample_keys)].map(why))
+    sampled.to_csv(os.path.join(data_dir, "sample-trades.csv"), index=False)
+    src = run_dir or RESULTS_DIR
+    for f in os.listdir(src):
+        if st["key"] == "ema" and f.startswith("ema_daily_") and f.endswith(".csv"):
+            shutil.copy(os.path.join(src, f), os.path.join(data_dir, "daily-results.csv"))
+    # The settings that run used. Saved as .txt so it opens on any phone or iPad.
+    settings_list = run_settings(st, run_entry) if body.get("run") else read_settings(st)
+    if body.get("run"):
+        with open(os.path.join(data_dir, "settings-used.txt"), "w", encoding="utf-8") as f:
+            f.write(f"# Settings used by the run on {run_entry['when']}\n")
+            for item in settings_list:
+                f.write(f"{item['name']} = {item['value']!r}\n")
+    else:
+        shutil.copy(st["settings"], os.path.join(data_dir, "settings-used.txt"))
+
+    # 4. The PDF report: a past run uses the analysis saved with it.
+    analysis = run_entry.get("analysis") if body.get("run") else current_analysis(st, res)
+    if isinstance(analysis, list):                     # runs saved before verdicts existed
+        analysis = {"verdict": None, "findings": analysis}
+    # The PDF has the package's name, so it is easy to tell apart on an iPad or in Mail.
+    pdf_path = os.path.join(folder, name + ".pdf")
+    build_pdf(pdf_path, st, res, run_entry, starred, trade_images, chart_images, settings_list,
+              analysis, samples, name)
+
+    # 5. Zip the folder so it is one file to send.
+    # The zip is built next to the folder first (so it cannot end up inside
+    # itself), then moved INTO the folder: everything for one package in one place.
+    built = shutil.make_archive(folder, "zip", strat_dir, name)
+    zip_path = os.path.join(folder, name + ".zip")
+    shutil.move(built, zip_path)
+    last_package = {"zip": zip_path, "pdf": pdf_path}
+    # Remember it, so History can list it under its run.
+    index = read_json(PACKAGE_INDEX, [])
+    index.append({"strategy": st["key"], "run": run_id(run_entry) if run_entry else None, "name": name,
+                  "zip": os.path.relpath(zip_path, PACKAGES_DIR), "pdf": os.path.relpath(pdf_path, PACKAGES_DIR),
+                  "made": datetime.now().strftime("%Y-%m-%d %H:%M")})
+    write_json(PACKAGE_INDEX, index)
+    size_mb = os.path.getsize(zip_path) / 1_000_000
+    note = f" Only the first {MAX_PACKAGE_STARS} starred trades fit in one package." if len(stars) > MAX_PACKAGE_STARS else ""
+    where = f"mentor-packages/{st['folder']}/{name}/{name}.zip"
+    return {"message": f"Package ready: {where} ({size_mb:.1f} MB).{note}",
+            "name": name, "where": where, "sizeMb": round(size_mb, 1)}
+
+
+def act_sample_trades(body):
+    """The sample trades the next package will include, so the page can
+    draw their charts. With "run" given, from that past run."""
+    st, run_dir, _ = run_context(body)
+    return {"samples": sample_trades(st, results(st, run_dir))}
+
+
+def act_run_results(body):
+    """A past run's results and saved analysis, so the page can draw that
+    run's charts for its package."""
+    st, run_dir, entry = run_context(body)
+    analysis = entry.get("analysis")
+    if isinstance(analysis, list):
+        analysis = {"verdict": None, "findings": analysis}
+    return {"results": results(st, run_dir), "analysis": analysis}
+
+
+def act_open_package(body):
+    """Shows a package's zip in Finder, or opens its PDF. With "zip" given
+    (a package listed in History) it opens that one, otherwise the newest."""
+    which = body.get("which")
+    if which not in ("zip", "pdf"):
+        raise ValueError("Unknown button.")
+    if body.get("zip"):
+        # Only packages the dashboard made (listed in packages.json) can be opened.
+        pkg = next((p for p in read_json(PACKAGE_INDEX, []) if p["zip"] == body["zip"]), None)
+        if pkg is None:
+            raise ValueError("That package is not on this Mac anymore.")
+        path = os.path.join(PACKAGES_DIR, pkg[which])
+    elif last_package:
+        path = last_package[which]
+    else:
+        raise ValueError("Make a package first.")
+    if not os.path.exists(path):
+        raise ValueError("That package is not on this Mac anymore.")
+    run(["open", "-R", path] if which == "zip" else ["open", path])
+    return {"message": "Opened."}
+
+
 # ==================== Button actions ====================
 
 def act_load(body):
-    """Everything the page shows, in one go."""
-    return {"results": results(), "history": history(), "git": git_info(),
-            "settings": read_settings()}
+    """Everything the page shows for one strategy, in one go."""
+    st = get_strategy(body)
+    res = results(st)
+    return {"strategy": st["key"],
+            "strategies": [{"key": k, "name": v["name"], "detail": v["detail"], "folder": v["folder"]}
+                           for k, v in STRATEGIES.items()],
+            "results": res, "analysis": current_analysis(st, res), "history": history(st), "git": git_info(),
+            "settings": read_settings(st)}
 
 
 def act_star(body):
@@ -536,29 +1463,33 @@ def act_star(body):
     key = str(body.get("key", ""))
     if not re.fullmatch(r"[A-Z]{1,6} \d{4}-\d{2}-\d{2} \d{2}:\d{2}", key):
         raise ValueError("Unknown trade.")
-    stars = read_json(STARS_FILE, {})
+    st = get_strategy(body)
+    stars = read_json(st["stars"], {})
     if body.get("star"):
         stars[key] = {"note": str(body.get("note", ""))[:500]}
     else:
         stars.pop(key, None)
-    write_json(STARS_FILE, stars)
+    write_json(st["stars"], stars)
     return {"message": "Saved."}
 
 
 def act_export_review(body):
-    """Writes the starred trades to docs/mentor-review.md, a checklist
+    """Writes the starred trades to the strategy's mentor review file
+    (docs/mentor-review.md or docs/mentor-review-ema.md), a checklist
     to go through on TradingView with the mentor."""
-    stars = read_json(STARS_FILE, {})
-    rows = [t for t in results()["trades"] if t["key"] in stars]
+    st = get_strategy(body)
+    stars = read_json(st["stars"], {})
+    rows = [t for t in results(st)["trades"] if t["key"] in stars]
     if not rows:
         raise ValueError("Star some trades first (click the star in the Trades tab).")
     lines = [
-        "# Mentor review - starred trades",
+        f"# Mentor review - starred trades ({st['name']})",
         "",
         f"_Made by the Zaya dashboard on {datetime.now().strftime('%Y-%m-%d')}_",
         "",
-        "For each trade: open the 5-minute chart on TradingView at that time and ask,",
-        "would you have taken this setup? Was the zone and break of structure right?",
+        f"For each trade: open the {st['minutes']}-minute chart on TradingView at that time and ask,",
+        "would you have taken this setup?" + (" Was the zone and break of structure right?" if st["key"] == "sd"
+                                               else " Was the 9 EMA cross real, and was the swing stop sensible?"),
         "",
         "| Done | Symbol | Side | Entry (CT) | Entry | Stop | Exit | R | Note |",
         "|---|---|---|---|---|---|---|---|---|",
@@ -567,39 +1498,50 @@ def act_export_review(body):
         lines.append(f"| [ ] | {t['symbol']} | {t['side']} | {t['entry']} | {t['entryPrice']:.2f} | "
                      f"{t['stopPrice']:.2f} | {t['exitPrice']:.2f} | {t['r']:+.2f} | "
                      f"{t['note'].replace('|', '/')} |")
-    with open(REVIEW_FILE, "w", encoding="utf-8") as f:
+    with open(st["review"], "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
-    return {"message": f"Wrote {len(rows)} trade(s) to docs/mentor-review.md."}
+    return {"message": f"Wrote {len(rows)} trade(s) to docs/{os.path.basename(st['review'])}."}
 
 
 def act_trade_chart(body):
-    """One trade plus every 5-minute candle of its day (market hours),
-    for the candle chart pop-up."""
+    """One trade plus every candle of its day (market hours), for the
+    candle chart pop-up. The EMA strategy also gets its EMA and VWAP lines.
+    With "run" given, the trade comes from that past run."""
+    st, run_dir, _ = run_context(body)
     key = str(body.get("key", ""))
     if not re.fullmatch(r"[A-Z]{1,6} \d{4}-\d{2}-\d{2} \d{2}:\d{2}", key):
         raise ValueError("Unknown trade.")
-    trade = next((t for t in results()["trades"] if t["key"] == key), None)
+    trade = next((t for t in results(st, run_dir)["trades"] if t["key"] == key), None)
     if trade is None:
-        raise ValueError("That trade is not in the latest results.")
-    table = load_candles(trade["symbol"])
+        raise ValueError("That trade is not in these results.")
+    symbol = DATA_SYMBOL.get(trade["symbol"], trade["symbol"])
+    if st["key"] == "ema":
+        table = load_ema_candles(symbol, st)
+    else:
+        table = load_candles(symbol, st["minutes"])
     day = table[table["day"] == trade["entry"][:10]]
-    clock = day["timestamp"].dt.strftime("%H:%M")
-    day = day[(clock >= "08:30") & (clock < "15:00")]   # regular market hours
     candles = [[ts.strftime("%H:%M"), float(o), float(h), float(lo), float(c)]
                for ts, o, h, lo, c in zip(day["timestamp"], day["open"], day["high"], day["low"], day["close"])]
-    return {"trade": trade, "candles": candles}
+    lines = {}
+    if st["key"] == "ema":
+        # One value per candle for each line drawn over the candles.
+        for col in ("ema_fast", "ema_mid", "ema_slow", "vwap"):
+            lines[col] = [None if pd.isna(v) else round(float(v), 2) for v in day[col]]
+    return {"trade": trade, "candles": candles, "lines": lines}
 
 
 def act_save_settings(body):
-    return save_settings(body.get("changes"))
+    return save_settings(body.get("changes"), get_strategy(body))
 
 
 def act_run_backtest(body):
-    """Runs backtest.py in the background, then logs it to the run history."""
+    """Runs the strategy's backtest script in the background, then logs it
+    to the run history."""
+    st = get_strategy(body)
     note = str(body.get("note", "")).strip()[:300]
-    return start_job("Backtest",
-                     [("Running backtest.py", [sys.executable, "backtest.py"], BACKTEST_DIR)],
-                     after=lambda: add_history(note))
+    return start_job("Backtest (" + st["name"] + ")",
+                     [("Running " + st["script"], [sys.executable, st["script"]], BACKTEST_DIR)],
+                     after=lambda: add_history(note, st))
 
 
 def act_job_status(body):
@@ -626,9 +1568,10 @@ def act_git_save(body):
 
 
 def act_open_settings(body):
-    """Opens settings.py in VS Code for edits the form cannot do."""
-    run(["open", "-a", "Visual Studio Code", SETTINGS_FILE])
-    return {"message": "Opened settings.py in VS Code. Click Refresh after saving."}
+    """Opens the strategy's settings file in VS Code for edits the form cannot do."""
+    st = get_strategy(body)
+    run(["open", "-a", "Visual Studio Code", st["settings"]])
+    return {"message": f"Opened {os.path.basename(st['settings'])} in VS Code. Click Refresh after saving."}
 
 
 def act_quit(body):
@@ -647,6 +1590,11 @@ ACTIONS = {
     "jobStatus": act_job_status,
     "gitSave": act_git_save,
     "openSettings": act_open_settings,
+    "makePackage": act_make_package,
+    "sampleTrades": act_sample_trades,
+    "runResults": act_run_results,
+    "deleteRun": act_delete_run,
+    "openPackage": act_open_package,
     "quit": act_quit,
 }
 
@@ -697,7 +1645,8 @@ class Handler(BaseHTTPRequestHandler):
         last_used = time.time()
         try:
             size = int(self.headers.get("Content-Length") or 0)
-            if size > 100000:
+            # Normal button presses are small. Only the package carries big chart images.
+            if size > (PACKAGE_BODY_LIMIT if m.group(1) == "makePackage" else 100000):
                 raise ValueError("Too much data.")
             body = json.loads(self.rfile.read(size) or b"{}")
             result = ACTIONS[m.group(1)](body)

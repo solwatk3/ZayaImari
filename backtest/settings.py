@@ -12,7 +12,7 @@ You never need to touch the strategy code to try a different setting.
 
 # Which symbols to test. QQQ tracks the Nasdaq (like NQ futures),
 # SPY tracks the S&P 500 (like ES futures).
-SYMBOLS = ["QQQ", "SPY"]
+SYMBOLS = ["QQQ", "SPY", "BBB"]
 
 # Candle size in minutes. The strategy is built for 5-minute candles.
 TIMEFRAME_MINUTES = 5

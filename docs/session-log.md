@@ -4,6 +4,35 @@ Newest session at the top. Keep each entry short.
 
 ---
 
+## 2026-12-07 (night, latest)
+- **Did:** Collapsible Results boxes. Named mentor packages (`mentor-packages/<strategy>/<date> <name>.zip`). History tab: Package button per run (uses that run's saved trades, settings and analysis), packages listed under the run they came from, Delete button (confirm box; Cmd+Enter never deletes). Each new run's trades are saved to `dashboard/run-archive/` (last 50 per strategy).
+
+---
+
+## 2026-12-07 (night, later)
+- **Did:** Redesigned "What the results say" (Option A): colored verdict banner, top 3 takeaways ranked problems-first, "Show all findings" for the rest; History shows a one-line verdict that opens the full write-up. Mentor package now adds 10 sample trades picked by fixed rules (a mix of losses, winners and each exit type, spread across the test) with chart pages, a summary table, and `data/sample-trades.csv`.
+
+---
+
+## 2026-12-07 (night)
+- **Did:** Dashboard polish: strategy picker hidden behind one button, accessible tab bar, Cmd+Enter presses the main button (push still needs a second Cmd+Enter), collapsible Settings sections with a Save button on top. Added "What the results say": a written analysis after every run (verdict, win rate vs break-even, costs, how trades ended, buys vs sells, time of day, stops, rough patches, year by year, compared with last run). Saved in History and added to the mentor PDF.
+
+---
+
+## 2026-12-07 (late)
+- **Did:** Added Make mentor package (Trades tab): PDF report (summary, charts, one page per starred trade with notes, settings), chart PNGs, CSVs, zipped in `mentor-packages/`. Added fpdf2 (approved by Sol). Max 20 starred trades per package; only this action may send big uploads (40 MB).
+- **Start next time with:** run `uv sync` once in Terminal so fpdf2 is installed, then reopen Zaya.
+
+---
+
+## 2026-12-07 (evening)
+- **Did:** Built the mentor's EMA crossing strategy, Version 1 (`ema_settings.py`, `ema_strategy.py`, `ema_backtest.py`). Dashboard now has a Strategy switch; EMA trade charts show 1-min candles, 9/21/50 EMAs, VWAP, the swing, and the stop as it moved. `data_loader.py` can now fetch 1-minute candles too.
+- **Tested:** Hand-made checks of entries, swing stops, breakeven, lock-in, trailing, gaps, costs (all pass); no look-ahead in indicators; supply-and-demand results unchanged.
+- **Watch for:** Some stops come from old swings and are huge (one test showed 1,447 points). The MAX_STOP_POINTS setting will matter.
+- **Start next time with:** Pick EMA Cross in the dashboard and press Run backtest (first run downloads 1-minute data, a few minutes).
+
+---
+
 ## 2026-12-07
 - **Did:** Built the Zaya dashboard, modeled on the BookedUp dashboard: Results (stat tiles, balance chart, R by hour, R spread), Trades (filters, star + note, export to `docs/mentor-review.md`), Settings (form that edits only the changed values in `settings.py`), Run backtest (live log), Run history (what changed each run, warns after 5 tweaks in 7 days), Save to GitHub (push only if ticked and confirmed).
 - **How:** Python built-ins + pandas, no new installs. Chart.js 4.4.6 saved in `dashboard/vendor/`. Spotlight launcher in `zaya-launcher.applescript`.

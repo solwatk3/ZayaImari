@@ -1,0 +1,116 @@
+"""
+ema_settings.py
+
+Every number the EMA crossing strategy (Version 1) uses lives here.
+Change a value, save the file, and run ema_backtest.py again.
+These are the mentor's starting test assumptions, not final rules.
+
+The supply-and-demand strategy keeps its own settings in settings.py.
+"""
+
+# ---------------------------------------------------------------
+# MARKETS AND DATA
+# ---------------------------------------------------------------
+
+# Which symbol stands in for MNQ. Alpaca has no futures data, so QQQ
+# (which follows the same Nasdaq index) is used and scaled to MNQ size.
+SYMBOLS = ["QQQ"]
+
+# Candle size in minutes. The strategy is built for 1-minute candles.
+TIMEFRAME_MINUTES = 5
+
+# Date range for the backtest, written as "YYYY-MM-DD".
+# The end date comes from END_DATE in settings.py (empty = up to yesterday).
+START_DATE = "2021-01-01"
+
+# QQQ price times this number = roughly the MNQ price. Every QQQ price is
+# multiplied by it and rounded to the nearest MNQ tick, so the 1-point
+# stop buffer, tick slippage and $2 per point work like real MNQ.
+# PLACEHOLDER: replace the whole QQQ stand-in with real MNQ data later.
+QQQ_TO_MNQ = 41.0
+
+# All times below are in this time zone.
+TIMEZONE = "America/Chicago"
+
+# ---------------------------------------------------------------
+# TRADING HOURS (Central Time, 24-hour clock)
+# ---------------------------------------------------------------
+
+# New trades can only START (enter) between these two times.
+ENTRY_WINDOW_START = "08:30"
+ENTRY_WINDOW_END = "14:30"
+
+# Any open trade is closed at the open of this candle. Nothing held overnight.
+FORCE_CLOSE_TIME = "14:55"
+
+# ---------------------------------------------------------------
+# INDICATORS
+# ---------------------------------------------------------------
+
+# The three moving averages (EMA = exponential moving average).
+# Price crossing the FAST one is the signal. The other two confirm the trend.
+EMA_FAST = 9
+EMA_MID = 21
+EMA_SLOW = 50
+
+# VWAP (volume-weighted average price) starts fresh at this time each day.
+VWAP_RESET_TIME = "08:30"
+
+# ---------------------------------------------------------------
+# STOP-LOSS (swing-based)
+# ---------------------------------------------------------------
+
+# How many candles on EACH side a low (or high) must beat to count as a
+# swing low (or swing high). 2 = lower than the 2 before and the 2 after.
+SWING_CANDLES = 2
+
+# Extra room in MNQ points placed beyond the swing for the stop.
+STOP_BUFFER_POINTS = 1.0
+
+# ---------------------------------------------------------------
+# PROFIT MANAGEMENT (R = distance from entry to the starting stop)
+# ---------------------------------------------------------------
+
+# At this much profit, move the stop to the entry price (breakeven).
+BREAKEVEN_AT_R = 1.0
+
+# At this much profit, move the stop to lock in LOCK_IN_R of profit.
+LOCK_AT_R = 2.0
+LOCK_IN_R = 1.0
+
+# Once LOCK_AT_R is reached, keep the stop this many R behind the best
+# price reached so far.
+TRAIL_BY_R = 1.0
+
+# ---------------------------------------------------------------
+# CONTRACT, COSTS AND ACCOUNT
+# ---------------------------------------------------------------
+
+# Contracts per trade. Version 1 = 1, and no adding contracts.
+CONTRACTS = 1
+
+# MNQ facts: one point is worth $2 per contract, prices move in 0.25 steps.
+POINT_VALUE = 2.0
+TICK_SIZE = 0.25
+
+# Commission in dollars per contract, each way (in and out).
+# PLACEHOLDER: replace with your real AMP Futures rate.
+COMMISSION_PER_SIDE = 0.62
+
+# Slippage: how many ticks worse than expected each fill gets, each way.
+SLIPPAGE_TICKS = 1
+
+# Fake starting balance for the backtest (used for the % numbers).
+STARTING_CAPITAL = 10000
+
+# ---------------------------------------------------------------
+# SAFETY LIMITS (off for the first backtest, per the mentor)
+# ---------------------------------------------------------------
+
+# Stop taking new trades for the day after losing this many dollars
+# (after costs). 0 = off.
+DAILY_LOSS_LIMIT = 0
+
+# Skip any trade whose starting stop is more than this many MNQ points
+# away. 0 = off.
+MAX_STOP_POINTS = 0

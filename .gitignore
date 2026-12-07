@@ -7,3 +7,9 @@ logs/
 .DS_Store
 # Zaya dashboard secret code (new every start)
 dashboard/.token
+# Mentor packages (PDF, chart images, data) - made by the dashboard, sent by hand
+mentor-packages/
+# Saved trade files for each backtest run (rebuilt by running backtests)
+dashboard/run-archive/
+# List of mentor packages made on this Mac (they are gitignored too)
+dashboard/packages.json

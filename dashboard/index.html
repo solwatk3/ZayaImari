@@ -41,12 +41,49 @@
   header .spacer { flex: 1; }
 
   /* ---------- Tabs ---------- */
-  nav { background: var(--dark); padding: 0 32px; display: flex; gap: 4px; border-top: 1px solid #2A2A2A; }
-  nav button { background: none; border: none; border-bottom: 3px solid transparent; border-radius: 0; color: #BDBDBD; padding: 12px 16px; }
-  nav button:hover { color: var(--light); border-color: transparent; }
-  nav button.on { color: var(--gold); border-bottom-color: var(--gold); font-weight: 600; }
-  nav .pill { background: #2A2A2A; color: var(--light); border-radius: 999px; padding: 1px 8px; font-size: 12px; margin-left: 6px; }
+  /* Two groups that never break mid-word: the tabs (left) and the strategy
+     switch (right). In a narrow window the strategy switch moves to its
+     own line instead of squeezing the words. */
+  nav { background: var(--dark); padding: 0 32px; display: flex; flex-wrap: wrap; align-items: center;
+        column-gap: 24px; border-top: 1px solid #2A2A2A; }
+  nav .tabs { display: flex; gap: 2px; }
+  nav .tabs button { background: none; border: none; border-bottom: 3px solid transparent; border-radius: 0;
+        color: #D6D6D6; padding: 14px 16px 11px; font-size: 15px; white-space: nowrap; }
+  nav .tabs button:hover { color: var(--light); border-color: transparent; }
+  nav .tabs button.on { color: var(--gold); border-bottom-color: var(--gold); font-weight: 600; }
+  nav .pill { display: inline-block; min-width: 20px; text-align: center; background: #333; color: var(--light);
+        border-radius: 999px; padding: 1px 7px; font-size: 12px; font-weight: 600; margin-left: 6px; }
   nav .pill.hot { background: var(--red); }
+  /* Narrow windows (phone-size): tighter spacing, and the tabs scroll
+     sideways instead of getting cut off. */
+  @media (max-width: 700px) {
+    header, nav { padding-left: 16px; padding-right: 16px; }
+    header { gap: 12px; }
+    header .spacer { display: none; }
+    nav .tabs { overflow-x: auto; max-width: 100%; }
+    nav .tabs button { padding: 12px 10px 9px; }
+  }
+  /* Clear keyboard focus ring on every nav button (Tab key users). */
+  nav button:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+  /* Strategy switch on the right of the tab bar. */
+  nav .spacer { flex: 1; }
+  /* Strategy picker: one button showing the current strategy. The others
+     stay hidden in a small menu until you click it. */
+  .strat { position: relative; padding: 8px 0; }
+  .strat-btn { display: flex; align-items: center; gap: 8px; border: 1px solid #555; border-radius: 999px;
+        padding: 7px 14px; background: none; color: #D6D6D6; font-size: 14px; white-space: nowrap; }
+  .strat-btn:hover { border-color: var(--gold); color: var(--light); }
+  .strat-btn b { color: var(--gold); }
+  .strat-menu { display: none; position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 260px;
+        background: var(--light); border: 1px solid var(--line); border-radius: 12px; padding: 6px;
+        box-shadow: 0 12px 30px rgba(0,0,0,.25); }
+  .strat-menu.open { display: block; }
+  .strat-menu button { display: block; width: 100%; text-align: left; border: none; background: none; border-radius: 8px;
+        padding: 10px 12px; color: var(--dark); font-size: 14px; }
+  .strat-menu button:hover, .strat-menu button:focus-visible { background: var(--bg); outline: none; }
+  .strat-menu button .d { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .strat-menu button.on { font-weight: 600; }
+  .strat-menu button.on::before { content: "\2713  "; color: var(--gold); }
 
   main { max-width: 1200px; margin: 0 auto; padding: 24px 32px 80px; }
   .tab { display: none; }
@@ -92,7 +129,7 @@
   .win { color: var(--green); font-weight: 600; }
   .loss { color: var(--red); font-weight: 600; }
   .sub { color: var(--muted); font-size: 12px; }
-  .mono { font-family: ui-monospace, Menlo, monospace; }
+  .mono { font-family: ui-monospace, Menlo, monospace; white-space: nowrap; }
   .empty { padding: 18px; color: var(--muted); }
   .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: 0; }
 
@@ -133,11 +170,80 @@
   .how { margin: 0 0 14px; color: #444; font-size: 13px; line-height: 1.5; }
   .big-line { font-weight: 600; margin-bottom: 8px; }
 
+  /* ---------- Collapsible Results boxes (click a title to open or close) ---------- */
+  details.rcard > summary { list-style: none; cursor: pointer; padding: 14px 18px; font-size: 16px; font-weight: 600;
+        display: flex; gap: 10px; align-items: center; border-bottom: 1px solid var(--line); }
+  details.rcard:not([open]) > summary { border-bottom: none; }
+  details.rcard > summary .count { color: var(--muted); font-weight: normal; font-size: 13px; }
+  details.rcard > summary::-webkit-details-marker, details.an > summary::-webkit-details-marker { display: none; }
+  details.rcard > summary::before, details.an > summary::before { content: "\25B8"; color: var(--gold); display: inline-block; transition: transform .15s; }
+  details.rcard[open] > summary::before, details.an[open] > summary::before { transform: rotate(90deg); }
+  details.rcard > summary:hover { background: #FCFBF9; }
+  details.rcard > summary:focus-visible, details.an > summary:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+  details.an > summary { list-style: none; cursor: pointer; }
+  .results-bar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 12px; }
+
+  /* ---------- History: per-run buttons and packages ---------- */
+  td.run-actions { white-space: nowrap; text-align: right; }
+  td.run-actions button { margin-left: 6px; }
+  .pkg-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; }
+  .pkg-row span { flex: 1; }
+
+  /* ---------- Written analysis: verdict banner + top 3 takeaways ---------- */
+  .an { margin-bottom: 24px; }
+  .an-head { display: flex; align-items: baseline; gap: 10px; margin: 0 0 10px; }
+  .an-head h2 { margin: 0; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .verdict { display: flex; align-items: center; gap: 16px; padding: 18px 22px; border-radius: 14px; border: 1px solid; }
+  .verdict .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  .verdict h3 { margin: 0; font-size: 21px; line-height: 1.25; }
+  .verdict p { margin: 4px 0 0; font-size: 14px; }
+  .verdict .v-chg { display: inline-block; margin-top: 6px; font-size: 13px; font-weight: 600; }
+  .tone-bad.verdict { background: #FBE9E7; border-color: #F3C1BB; } .tone-bad .dot { background: var(--red); }
+  .tone-watch.verdict { background: #FFF6E0; border-color: #F0D49A; } .tone-watch .dot { background: #D99A00; }
+  .tone-good.verdict { background: #E7F4EC; border-color: #B9DEC7; } .tone-good .dot { background: var(--green); }
+  .tone-info .dot { background: #9A958C; }
+  .an-list .tone-bad .dot, .an-list li.tone-bad .dot { background: var(--red); }
+  .verdict p, .verdict .v-chg { color: #4A4436; }
+  .takeaways { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 14px; }
+  @media (max-width: 900px) { .takeaways { grid-template-columns: 1fr; } }
+  .take { background: var(--light); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; border-top: 3px solid #CFC8BD; }
+  .take.tone-bad { border-top-color: var(--red); } .take.tone-watch { border-top-color: #D99A00; } .take.tone-good { border-top-color: var(--green); }
+  .take small { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+  .take b { display: block; font-size: 16px; margin: 6px 0 4px; }
+  .take span { color: #444; font-size: 14px; line-height: 1.45; }
+  .an-more { margin-top: 10px; }
+  .an-more > summary { list-style: none; cursor: pointer; color: #8A6D0B; font-weight: 600; font-size: 14px; display: inline-block; padding: 4px 0; }
+  .an-more > summary::-webkit-details-marker { display: none; }
+  .an-more > summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .an-list { list-style: none; margin: 10px 0 0; padding: 4px 18px; background: var(--light); border: 1px solid var(--line); border-radius: 12px; }
+  .an-list li { display: grid; grid-template-columns: 14px 1fr; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 1.45; }
+  .an-list li:last-child { border-bottom: none; }
+  .an-list .dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 6px; }
+  .an-list b { margin-right: 6px; }
+  .an-note { margin: 10px 2px 0; color: var(--muted); font-size: 13px; }
+  /* History tab: one-line verdict per run, click for the full write-up. */
+  .verdict-link { border: none; background: none; padding: 4px 0 0; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--dark); text-align: left; }
+  .verdict-link .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+  .verdict-link:hover span:last-child { text-decoration: underline; }
+
   /* ---------- Overfitting warning ---------- */
   .warnbox { background: #FFF4E0; border: 1px solid #F0D49A; border-radius: 10px; padding: 12px 16px; margin-bottom: 18px; line-height: 1.5; }
   .warnbox b { color: #8A5A00; }
 
   /* ---------- Settings tab ---------- */
+  /* Collapsible settings sections (click the title to open or close). */
+  details.set-sec > summary { list-style: none; cursor: pointer; padding: 14px 18px; display: flex; align-items: center; gap: 10px;
+        font-weight: 600; font-size: 16px; }
+  details.set-sec > summary::-webkit-details-marker { display: none; }
+  details.set-sec > summary::before { content: "\25B8"; color: var(--gold); transition: transform .15s; display: inline-block; }
+  details.set-sec[open] > summary::before { transform: rotate(90deg); }
+  details.set-sec[open] > summary { border-bottom: 1px solid var(--line); }
+  details.set-sec > summary:hover { background: #FCFBF9; }
+  details.set-sec > summary:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+  details.set-sec .count { color: var(--muted); font-weight: normal; font-size: 13px; }
+  details.set-sec .changed-badge { background: #FFF1C7; color: #8A5A00; border-radius: 999px; padding: 2px 9px; font-size: 12px; }
+  /* "Cmd + Enter" hint inside the main button of a pop-up. */
+  .kbd { font-size: 11px; opacity: .75; margin-left: 8px; font-weight: normal; }
   .set-row { display: grid; grid-template-columns: 220px 1fr 200px; gap: 16px; padding: 14px 18px; border-bottom: 1px solid var(--line); align-items: start; }
   .set-row:last-child { border-bottom: none; }
   .set-row .name { font-weight: 600; }
@@ -197,11 +303,17 @@
 </header>
 
 <!-- Tabs -->
-<nav>
-  <button data-tab="results" class="on" onclick="showTab('results')">Results</button>
-  <button data-tab="trades" onclick="showTab('trades')">Trades <span class="pill" id="starPill"></span></button>
-  <button data-tab="settings" onclick="showTab('settings')">Settings</button>
-  <button data-tab="history" onclick="showTab('history')">Run history <span class="pill" id="histPill"></span></button>
+<nav aria-label="Dashboard">
+  <!-- The four sections. role/aria tell screen readers these are tabs. -->
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-tab="results" class="on" onclick="showTab('results')">Results</button>
+    <button role="tab" aria-selected="false" data-tab="trades" onclick="showTab('trades')">Trades<span class="pill" id="starPill"></span></button>
+    <button role="tab" aria-selected="false" data-tab="settings" onclick="showTab('settings')">Settings</button>
+    <button role="tab" aria-selected="false" data-tab="history" onclick="showTab('history')">History<span class="pill" id="histPill"></span></button>
+  </div>
+  <span class="spacer"></span>
+  <!-- Which strategy every tab shows -->
+  <div class="strat" id="stratSwitch"></div>
 </nav>
 
 <main>
@@ -216,6 +328,10 @@
 
   <!-- ===== Results tab ===== -->
   <section class="tab on" id="tab-results">
+    <div class="results-bar">
+      <button class="small" onclick="setAllResultBoxes(true)">Open all</button>
+      <button class="small" onclick="setAllResultBoxes(false)">Close all</button>
+    </div>
     <div id="tweakWarn"></div>
     <div id="resultsBody"></div>
   </section>
@@ -232,7 +348,8 @@
       <label class="sub"><input type="checkbox" id="fStar" onchange="drawTrades()"> Starred only</label>
       <div class="spacer"></div>
       <span class="sub">Star trades to check with your mentor on TradingView.</span>
-      <button class="primary" onclick="exportReview()">Make mentor review list</button>
+      <button onclick="exportReview()">Make mentor review list</button>
+      <button class="primary" onclick="makePackage()">&#128230; Make mentor package</button>
     </div>
     <div class="card">
       <h2>Trades <span class="count" id="tradeCount"></span></h2>
@@ -243,9 +360,12 @@
   <!-- ===== Settings tab ===== -->
   <section class="tab" id="tab-settings">
     <div class="bar">
-      <span class="sub">Changes here go into backtest/settings.py. Nothing runs until you press Run backtest.</span>
+      <span class="sub">Changes here go into <b id="settingsFile">backtest/settings.py</b>. Nothing runs until you press Run backtest.</span>
       <div class="spacer"></div>
-      <button onclick="doAction('openSettings')">Open settings.py in VS Code</button>
+      <button onclick="setAllSections(true)">Open all</button>
+      <button onclick="setAllSections(false)">Close all</button>
+      <button onclick="doAction('openSettings')">Open in VS Code</button>
+      <button class="primary" id="saveSettingsTop" onclick="saveSettings()" disabled>Save settings</button>
     </div>
     <div id="settingsBody"></div>
   </section>
@@ -271,6 +391,9 @@
 
   // The secret code from the address bar. Every button sends it.
   var TOKEN = new URLSearchParams(location.search).get('t') || '';
+  // Which strategy the tabs show: "sd" (Supply & Demand) or "ema" (EMA Cross).
+  var STRAT = 'sd';
+  try { STRAT = localStorage.getItem('zayaStrategy') || 'sd'; } catch (e) { /* storage blocked: use default */ }
   var D = null;            // everything from the server (results, settings, history, git)
   var edits = {};          // settings changed on the page but not saved yet
   var charts = [];         // drawn charts, removed before redrawing
@@ -295,7 +418,7 @@
     return fetch('/api/' + action, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Token': TOKEN },
-      body: JSON.stringify(body || {})
+      body: JSON.stringify(Object.assign({ strategy: STRAT }, body || {}))
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (data) {
         if (!r.ok) throw new Error(data.error || 'Something went wrong.');
@@ -308,6 +431,7 @@
   function load() {
     return api('load').then(function (data) {
       D = data;
+      drawStrategySwitch();
       drawHeader();
       drawResults();
       fillSymbolFilter();
@@ -321,27 +445,87 @@
 
   // Switches tabs.
   function showTab(name) {
-    document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === name); });
+    document.querySelectorAll('nav button[data-tab]').forEach(function (b) {
+      b.classList.toggle('on', b.dataset.tab === name);
+      b.setAttribute('aria-selected', b.dataset.tab === name ? 'true' : 'false');
+    });
     document.querySelectorAll('.tab').forEach(function (t) { t.classList.toggle('on', t.id === 'tab-' + name); });
   }
 
   // ---------- Header ----------
 
+  // The strategy buttons in the tab bar.
+  function drawStrategySwitch() {
+    var me = D.strategies.filter(function (x) { return x.key === D.strategy; })[0];
+    document.getElementById('stratSwitch').innerHTML =
+      '<button class="strat-btn" id="stratBtn" aria-haspopup="true" aria-expanded="false" onclick="toggleStrategyMenu(event)">' +
+      'Strategy: <b>' + esc(me.name) + '</b> &#9662;</button>' +
+      '<div class="strat-menu" id="stratMenu" role="menu" aria-label="Pick a strategy">' + D.strategies.map(function (x) {
+        var on = x.key === D.strategy;
+        return '<button role="menuitemradio" aria-checked="' + on + '" class="' + (on ? 'on' : '') + '" onclick="pickStrategy(\'' + x.key + '\')">' +
+          esc(x.name) + '<span class="d">' + esc(x.detail) + '</span></button>';
+      }).join('') + '</div>';
+    document.getElementById('settingsFile').textContent = D.strategy === 'ema' ? 'backtest/ema_settings.py' : 'backtest/settings.py';
+  }
+
+  // Opens or closes the strategy menu.
+  function toggleStrategyMenu(ev) {
+    ev.stopPropagation();
+    var menu = document.getElementById('stratMenu');
+    var open = !menu.classList.contains('open');
+    menu.classList.toggle('open', open);
+    document.getElementById('stratBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) menu.querySelector('button').focus();   // keyboard users land in the menu
+  }
+  function closeStrategyMenu() {
+    var menu = document.getElementById('stratMenu');
+    if (!menu || !menu.classList.contains('open')) return;
+    menu.classList.remove('open');
+    document.getElementById('stratBtn').setAttribute('aria-expanded', 'false');
+  }
+  // Picking from the menu: close it, then switch.
+  function pickStrategy(key) { closeStrategyMenu(); switchStrategy(key); }
+  // Clicking anywhere else, or pressing Escape, closes the menu.
+  document.addEventListener('click', function (ev) {
+    if (!document.getElementById('stratSwitch').contains(ev.target)) closeStrategyMenu();
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') { closeStrategyMenu(); }
+  });
+
+  // Shows a different strategy in every tab.
+  function switchStrategy(key) {
+    if (key === STRAT) return;
+    if (Object.keys(edits).length && !confirm('You have unsaved settings changes. Switch anyway and drop them?')) return;
+    edits = {};
+    STRAT = key;
+    try { localStorage.setItem('zayaStrategy', key); } catch (e) { /* not remembered, that is fine */ }
+    document.getElementById('fSym').value = 'all';
+    load();
+  }
+
   function drawHeader() {
     var r = D.results, g = D.git;
     var parts = [];
+    var me = D.strategies.filter(function (x) { return x.key === D.strategy; })[0];
+    parts.push('<b title="' + esc(me.detail) + '">' + esc(me.name) + '</b>');
     parts.push(r.lastRun ? 'Last backtest: <b>' + esc(r.lastRun) + '</b>' : 'No backtest results yet');
     if (g.changes.length) parts.push('<b>' + g.changes.length + '</b> unsaved file change' + (g.changes.length === 1 ? '' : 's'));
     if (g.waiting > 0) parts.push('<b>' + g.waiting + '</b> save' + (g.waiting === 1 ? '' : 's') + ' not on GitHub yet');
     document.getElementById('subHead').innerHTML = parts.join(' &middot; ');
 
     var stars = r.trades.filter(function (t) { return t.star; }).length;
-    document.getElementById('starPill').textContent = stars ? stars + ' starred' : '';
-    document.getElementById('starPill').style.display = stars ? '' : 'none';
+    var starPill = document.getElementById('starPill');
+    starPill.textContent = stars ? '\u2605 ' + stars : '';
+    starPill.title = stars + ' starred for mentor review';
+    starPill.setAttribute('aria-label', starPill.title);
+    starPill.style.display = stars ? '' : 'none';
 
     var h = D.history;
     var pill = document.getElementById('histPill');
-    pill.textContent = h.runsThisWeek + ' this week';
+    pill.textContent = h.runsThisWeek;
+    pill.title = h.runsThisWeek + ' backtest run' + (h.runsThisWeek === 1 ? '' : 's') + ' in the last 7 days';
+    pill.setAttribute('aria-label', pill.title);
     pill.className = 'pill' + (h.tweaksThisWeek >= h.warnAt ? ' hot' : '');
   }
 
@@ -368,7 +552,9 @@
     }
 
     // Stat tiles, one row per symbol.
-    var html = '<div class="card"><h2>Headline numbers <span class="count">past results do not guarantee future results</span></h2><div class="body">';
+    // The written analysis comes first: the story, then the numbers.
+    var html = analysisHtml(D.analysis, true);
+    html += boxOpen('headline', 'Headline numbers <span class="count">past results do not guarantee future results</span>');
     syms.forEach(function (sym) {
       var s = D.results.symbols[sym];
       html += '<div class="sym-head"><span class="swatch" style="background:' + symColor(sym) + '"></span>' + esc(sym) +
@@ -379,12 +565,16 @@
         tile('Profit factor', s.profitFactor == null ? 'n/a' : s.profitFactor.toFixed(2), 'above 1.00 = made money', s.profitFactor != null && s.profitFactor >= 1) +
         tile('Return', signed(s.returnPct, 1) + '%', money(s.profit), s.returnPct >= 0) +
         tile('Worst drop', s.drawdown + '%', 'longest losing run: ' + s.longestLosing) +
+        (s.costs != null ?
+          tile('Average win', money(s.avgWin), 'after costs', true) +
+          tile('Average loss', money(-s.avgLoss), 'after costs', false) +
+          tile('Costs paid', money(s.costs), 'commission + slippage') : '') +
         '</div>';
     });
-    html += '</div></div>';
+    html += '</div></details>';
 
     // Chart cards. Each one starts with a one-line "how to read it".
-    html += '<div class="card"><h2>Did the money grow?</h2><div class="body">' +
+    html += boxOpen('money', 'Did the money grow?') +
       '<p class="how">The line shows money made or lost since the start. Green area above the dashed line = making money. Red area below = losing money.</p>' +
       '<div class="grid2">' + syms.map(function (sym, i) {
         var s = D.results.symbols[sym];
@@ -394,27 +584,127 @@
           ': started with ' + money0(start) + ', now ' + money0(end) + '. <span class="' + (s.profit >= 0 ? 'win' : 'loss') + '">' +
           (s.profit >= 0 ? 'Made ' : 'Lost ') + money0(Math.abs(s.profit)) + '</span></div>' +
           '<div class="chart-box short"><canvas id="cEq' + i + '"></canvas></div></div>';
-      }).join('') + '</div></div></div>' +
+      }).join('') + '</div></div></details>' +
       '<div class="grid2">' +
-      '<div class="card"><h2>Wins and losses by time of day</h2><div class="body">' +
+      boxOpen('hours', 'Wins and losses by time of day') +
       '<p class="how">Each hour has two bars: how many trades that started in that hour won, and how many lost. Times are Central.</p>' +
       '<div class="legend"><span><span class="swatch" style="background:' + WON + '"></span>Won</span><span><span class="swatch" style="background:' + LOST + '"></span>Lost</span></div>' +
-      '<div class="chart-box short"><canvas id="cHour"></canvas></div></div></div>' +
-      '<div class="card"><h2>How trades ended</h2><div class="body">' +
+      '<div class="chart-box short"><canvas id="cHour"></canvas></div></div></details>' +
+      boxOpen('endings', 'How trades ended') +
       '<p class="how">Every trade, grouped by how it finished. Longer bar = it happened more often.</p>' +
-      '<div class="chart-box short"><canvas id="cDist"></canvas></div></div></div>' +
+      '<div class="chart-box short"><canvas id="cDist"></canvas></div></div></details>' +
       '</div>';
     box.innerHTML = html;
+    // Remember each box's open/closed state when you click its title.
+    box.querySelectorAll('details[data-box]').forEach(function (d) {
+      d.addEventListener('toggle', function () {
+        var st = resultBoxes(); st[d.dataset.box] = d.open; saveResultBoxes(st);
+      });
+    });
 
     drawEquityCharts(syms);
     drawHourChart();
     drawDistChart();
   }
 
+  // ---------- Collapsible Results boxes ----------
+  // Which boxes are open, remembered in this browser. Every box starts open.
+  // While a mentor package is being made, every box is open (exportMode),
+  // because a chart inside a closed box has no size and would save blank.
+  var exportMode = false;
+  function resultBoxes() {
+    try { return JSON.parse(localStorage.getItem('zayaResultBoxes') || '{}'); } catch (e) { return {}; }
+  }
+  function saveResultBoxes(st) {
+    try { localStorage.setItem('zayaResultBoxes', JSON.stringify(st)); } catch (e) { /* not remembered, that is fine */ }
+  }
+  function boxIsOpen(id) { return exportMode || resultBoxes()[id] !== false; }
+  // The start of one collapsible box: its title row, then its body.
+  function boxOpen(id, titleHtml) {
+    return '<details class="card rcard" data-box="' + id + '"' + (boxIsOpen(id) ? ' open' : '') + '><summary>' + titleHtml + '</summary><div class="body">';
+  }
+  // Open all / Close all buttons.
+  function setAllResultBoxes(open) {
+    var st = {};
+    document.querySelectorAll('#resultsBody details[data-box]').forEach(function (d) { d.open = open; st[d.dataset.box] = open; });
+    saveResultBoxes(st);
+  }
+
+  // Which findings matter most, after problems-first ordering.
+  var TONE_ORDER = { bad: 0, watch: 1, good: 2, info: 3 };
+  var KIND_ORDER = ['costs', 'winrate', 'stops', 'exits', 'drawdown', 'sides', 'years', 'hours'];
+  var TONE_LABEL = { bad: 'Problem', watch: 'Worth a look', good: 'Going well', info: 'Good to know' };
+
+  // Older runs saved a plain list (no verdict); newer ones save {verdict, findings}.
+  function asAnalysis(a) {
+    if (!a) return null;
+    if (Array.isArray(a)) return { verdict: null, findings: a };
+    return a;
+  }
+
+  // The written analysis: a verdict banner, the 3 most important findings as
+  // cards, then "Show all findings" for the rest.
+  // collapsible = false for the History pop-up (always fully shown there).
+  function analysisHtml(raw, collapsible) {
+    var a = asAnalysis(raw);
+    if (!a || !a.findings || !a.findings.length) return '';
+    var list = a.findings;
+    var note = list.filter(function (f) { return f.kind === 'note'; })[0];
+    var main = list.filter(function (f) { return ['note', 'compare', 'money', 'loss'].indexOf(f.kind) < 0; });
+    var top = main.slice().sort(function (x, y) {
+      var rank = function (f) { return f.tone in TONE_ORDER ? TONE_ORDER[f.tone] : 3; };
+      var t = rank(x) - rank(y);
+      return t || (KIND_ORDER.indexOf(x.kind) - KIND_ORDER.indexOf(y.kind));
+    }).slice(0, 3);
+    var v = a.verdict;
+    var head = '<h2>What the results say</h2><span class="sub">written from the numbers after each run</span>';
+    var html = collapsible
+      ? '<details class="an" data-box="analysis"' + (boxIsOpen('analysis') ? ' open' : '') + '><summary class="an-head">' + head + '</summary>'
+      : '<section class="an" aria-label="What the results say"><div class="an-head">' + head + '</div>';
+    if (v) {
+      html += '<div class="verdict tone-' + esc(v.tone) + '"><span class="dot" aria-hidden="true"></span><div>' +
+        '<h3>' + esc(v.headline) + '</h3><p>' + esc(v.sub) + '</p>' +
+        (v.change ? '<span class="v-chg">' + arrows(esc(v.change)) + '</span>' : '') + '</div></div>';
+    }
+    var firstBad = true;
+    html += '<div class="takeaways">' + top.map(function (f) {
+      var label = f.tone === 'bad' && firstBad ? 'Biggest issue' : (TONE_LABEL[f.tone] || 'Good to know');
+      if (f.tone === 'bad') firstBad = false;
+      return '<div class="take tone-' + esc(f.tone || 'info') + '"><small>' + label + '</small><b>' + esc(f.headline || f.title) + '</b><span>' + arrows(esc(f.text)) + '</span></div>';
+    }).join('') + '</div>';
+    var rest = list.filter(function (f) { return f.kind !== 'note'; });
+    html += '<details class="an-more"><summary>Show all ' + rest.length + ' findings &#9662;</summary><ul class="an-list">' +
+      rest.map(function (f) {
+        return '<li class="tone-' + esc(f.tone || 'info') + '"><span class="dot" aria-hidden="true"></span><span><b>' + esc(f.headline || f.title) + '</b>' + arrows(esc(f.text)) + '</span></li>';
+      }).join('') + '</ul></details>';
+    if (note) html += '<p class="an-note">&#9888;&#65039; ' + esc(note.text) + '</p>';
+    return html + (collapsible ? '</details>' : '</section>');
+  }
+
+  // The server writes "a -> b" (plain text); show it as a real arrow.
+  function arrows(html) { return html.replace(/ -&gt; /g, ' &rarr; '); }
+
+  // History tab: opens one run's full write-up in a pop-up.
+  function openRunAnalysis(i) {
+    var r = D.history.runs[i];
+    openDialog('<h3>Run on ' + esc(r.when) + (r.note ? ': ' + esc(r.note) : '') + '</h3>' + analysisHtml(r.analysis, false) +
+      '<div class="buttons"><button class="primary" onclick="closeDialog()">Close</button></div>', true);
+    var more = document.querySelector('#dlgBody .an-more');
+    if (more) more.open = true;   // in the pop-up, show everything
+  }
+
   function tile(k, v, h, good) {
     var cls = good === true ? ' win' : good === false ? ' loss' : '';
     return '<div class="tile"><div class="k">' + esc(k) + '</div><div class="v' + cls + '">' + esc(v) + '</div><div class="h">' + esc(h) + '</div></div>';
   }
+
+  // Every chart gets a white background, so saved chart pictures look right anywhere.
+  Chart.register({
+    id: 'whiteBg',
+    beforeDraw: function (c) {
+      c.ctx.save(); c.ctx.fillStyle = '#FFFFFF'; c.ctx.fillRect(0, 0, c.width, c.height); c.ctx.restore();
+    }
+  });
 
   // Shared chart look: quiet grid, readable labels, hover tooltips.
   function baseOptions() {
@@ -552,8 +842,20 @@
   }
 
   // Every trade sorted into a plain-English group by how it ended.
+  // Plain words for the EMA test's exit reasons.
+  var EMA_ENDINGS = [
+    { key: 'trailing hit', name: 'Win: trailing stop (after +2R)', color: WON },
+    { key: 'locked +1R hit', name: 'Win: locked +1R', color: WON },
+    { key: 'breakeven hit', name: 'Even: stop at entry', color: EVEN },
+    { key: 'end of day (2:55 PM close)', name: 'Closed at 2:55 PM', color: '#6B6B6B' },
+    { key: 'end of day (market closed early)', name: 'Closed early (short day)', color: '#6B6B6B' },
+    { key: 'initial stop hit', name: 'Lost: starting stop hit', color: LOST }
+  ];
+
   function drawDistChart() {
-    var groups = [
+    var groups = D.strategy === 'ema' ? EMA_ENDINGS.map(function (e) {
+      return { name: e.name, color: e.color, test: function (t) { return t.reason === e.key; } };
+    }) : [
       { name: 'Big win: hit both targets', color: WON, test: function (t) { return t.r >= 1.2; } },
       { name: 'Small win: hit first target', color: WON, test: function (t) { return t.r > 0.05 && t.hitT1; } },
       { name: 'Small win: closed early', color: WON, test: function (t) { return t.r > 0.05; } },
@@ -561,6 +863,8 @@
       { name: 'Small loss: closed early', color: LOST, test: function (t) { return t.r > -0.9; } },
       { name: 'Lost: price hit the stop', color: LOST, test: function () { return true; } }
     ];
+    // Anything not matched above (only possible in the EMA list).
+    groups.push({ name: 'Other', color: EVEN, test: function () { return true; } });
     groups.forEach(function (g) { g.count = 0; });
     // Each trade goes in the first group it fits (the list runs best to worst).
     D.results.trades.forEach(function (t) {
@@ -617,7 +921,7 @@
     }
     var html = '<table><thead><tr><th></th><th>Symbol</th><th>Side</th><th>Entry (CT)</th><th>Exit</th>' +
       '<th class="num">Entry</th><th class="num">Stop</th><th class="num">Exit price</th><th>Target 1</th>' +
-      '<th class="num">Profit</th><th class="num">R</th><th>Note</th></tr></thead><tbody>';
+      '<th class="num">Profit</th><th class="num">R</th>' + (D.strategy === 'ema' ? '<th>How it ended</th>' : '') + '<th>Note</th></tr></thead><tbody>';
     rows.forEach(function (t) {
       var cls = t.profit > 0 ? 'win' : t.profit < 0 ? 'loss' : '';
       html += '<tr id="' + rowId(t.key) + '" class="clickable" title="Click to see the chart" data-key="' + esc(t.key) + '" onclick="openTradeChart(this.dataset.key)">' +
@@ -627,6 +931,7 @@
         '<td class="num">' + t.entryPrice.toFixed(2) + '</td><td class="num">' + t.stopPrice.toFixed(2) + '</td><td class="num">' + t.exitPrice.toFixed(2) + '</td>' +
         '<td>' + (t.hitT1 ? 'hit' : '<span class="sub">no</span>') + '</td>' +
         '<td class="num ' + cls + '">' + money(t.profit) + '</td><td class="num ' + cls + '">' + signed(t.r) + '</td>' +
+        (D.strategy === 'ema' ? '<td class="sub">' + esc(t.reason) + '</td>' : '') +
         '<td class="sub">' + esc(t.note) + '</td></tr>';
     });
     document.getElementById('tradesBody').innerHTML = html + '</tbody></table>';
@@ -687,11 +992,26 @@
   function openTradeChart(key) {
     var t = findTrade(key);
     openDialog('<div class="empty">Loading the ' + esc(t.symbol) + ' chart for ' + esc(t.entry.slice(0, 10)) + '... (the first one takes a few seconds)</div>', true);
-    api('tradeChart', { key: key }).then(function (d) { drawTradeChart(d.trade, d.candles); })
+    api('tradeChart', { key: key }).then(function (d) { drawTradeChart(d.trade, d.candles, d.lines); })
       .catch(function (e) { closeDialog(); showMsg('err', e.message); });
   }
 
-  function drawTradeChart(t, candles) {
+  // Colors for the lines on the EMA chart.
+  var LINE_COLORS = { ema_fast: '#A8841A', ema_mid: '#4A4E8C', ema_slow: '#6B6B6B', vwap: '#B5527A' };
+  var LINE_NAMES = { ema_fast: '9 EMA', ema_mid: '21 EMA', ema_slow: '50 EMA', vwap: 'VWAP' };
+
+  function drawTradeChart(t, candles, lines) {
+    var isEma = D.strategy === 'ema';
+    lines = lines || {};
+    // EMA test: 1-minute candles, so show 90 minutes before entry to 30 after exit.
+    if (isEma) {
+      var times = candles.map(function (c) { return c[0]; });
+      var from = Math.max(0, times.indexOf(t.entry.slice(11)) - 90);
+      var exitAt = times.indexOf(t.exit);
+      var to = exitAt < 0 ? candles.length : Math.min(candles.length, exitAt + 31);
+      candles = candles.slice(from, to);
+      Object.keys(lines).forEach(function (k) { lines[k] = lines[k].slice(from, to); });
+    }
     var won = t.profit > 0;
     var when = new Date(t.entry.slice(0, 10) + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
     var hasZone = t.zoneHigh != null;
@@ -699,14 +1019,19 @@
     openDialog(
       '<div class="tc-head"><h3>' + esc(t.symbol) + ' ' + (t.side === 'long' ? 'buy (long)' : 'sell (short)') + ' &middot; ' + esc(when) + '</h3>' +
       '<span class="' + (won ? 'win' : 'loss') + '">' + (won ? 'Made ' : 'Lost ') + money(Math.abs(t.profit)) + ' (' + signed(t.r) + ' R)</span></div>' +
-      '<div class="sub">Each bar is 5 minutes, Central Time. Green bar = price went up in those 5 minutes, red = went down. Hover a bar for its prices.</div>' +
-      (hasZone ? '' : '<div class="warnbox" style="margin:10px 0 0">This trade is from results made before zones were saved. Run the backtest once to see the zone and targets here.</div>') +
+      (isEma ? '<div class="sub" style="margin-bottom:4px"><b>Why it got in:</b> closed ' + (t.side === 'long' ? 'above' : 'below') + ' the 9 EMA with the EMAs lined up and price ' + (t.side === 'long' ? 'above' : 'below') + ' VWAP. ' +
+        '<b>How it ended:</b> ' + esc(t.reason) + '. Best move in its favor: ' + (t.mfeR != null ? signed(t.mfeR) + ' R' : '-') + '. Costs: ' + money(t.costs) + '.</div>' : '') +
+      '<div class="sub">Each bar is ' + (isEma ? '1 minute' : '5 minutes') + ', Central Time' + (isEma ? ' (showing 90 minutes before entry to 30 after exit)' : '') + '. Green bar = price went up, red = went down. Hover a bar for its prices.</div>' +
+      (hasZone || isEma ? '' : '<div class="warnbox" style="margin:10px 0 0">This trade is from results made before zones were saved. Run the backtest once to see the zone and targets here.</div>') +
       '<div class="tc-box"><canvas id="cTrade"></canvas></div>' +
       '<div class="tc-key">' +
         (hasZone ? '<span><i class="band" style="background:rgba(74,78,140,0.22)"></i>' + (t.side === 'long' ? 'Demand' : 'Supply') + ' zone the bot used</span>' : '') +
         '<span>' + line('#111111') + 'Entry ' + t.entryPrice.toFixed(2) + ' at ' + esc(t.entry.slice(11)) + '</span>' +
-        '<span>' + line(LOST, true) + 'Stop ' + t.stopPrice.toFixed(2) + '</span>' +
-        (t.target1 != null ? '<span>' + line(WON, true) + 'Targets ' + t.target1.toFixed(2) + ' and ' + t.target2.toFixed(2) + '</span>' : '') +
+        '<span>' + line(LOST, true) + (isEma ? 'Starting stop ' : 'Stop ') + t.stopPrice.toFixed(2) + '</span>' +
+        (isEma ? '<span>' + line(LOST) + 'Stop as it moved</span>' : '') +
+        (t.target1 != null ? '<span>' + line(WON, true) + (isEma ? '+1R and +2R ' : 'Targets ') + t.target1.toFixed(2) + ' and ' + t.target2.toFixed(2) + '</span>' : '') +
+        Object.keys(lines).map(function (k) { return '<span>' + line(LINE_COLORS[k], k === 'vwap') + LINE_NAMES[k] + '</span>'; }).join('') +
+        (isEma && t.swingPrice != null ? '<span>&#9650; Swing ' + t.swingPrice.toFixed(2) + ' at ' + esc(t.swingTime) + '</span>' : '') +
         '<span>&#9670; Exit ' + t.exitPrice.toFixed(2) + ' at ' + esc(t.exit) + '</span>' +
       '</div>' +
       '<div class="buttons"><button id="tcStar">' + (t.star ? '&#9733; Starred' : '&#9734; Star for mentor') + '</button>' +
@@ -725,8 +1050,28 @@
     var levels = [t.entryPrice, t.stopPrice, t.exitPrice];
     if (t.target1 != null) levels.push(t.target1, t.target2);
     if (hasZone) levels.push(t.zoneHigh, t.zoneLow);
+    // Keep the EMA and VWAP lines on screen too.
+    Object.keys(lines).forEach(function (k) { lines[k].forEach(function (v) { if (v != null) levels.push(v); }); });
     var lows = candles.map(function (c) { return c[3]; }).concat(levels);
     var highs = candles.map(function (c) { return c[2]; }).concat(levels);
+
+    // EMA test: the stop as it moved, one value per candle while the trade was open.
+    // A change logged at a candle's close counts from the NEXT candle.
+    var stopPath = null;
+    if (isEma) {
+      var changes = (t.stopChanges || '').split('; ').filter(Boolean).map(function (c) {
+        var p = c.split(' '); return { time: p[0], price: Number(p[p.length - 1]) };
+      });
+      var inTrade = false, cur = t.stopPrice;
+      stopPath = labels.map(function (time) {
+        if (time === t.entry.slice(11)) inTrade = true;
+        if (!inTrade) return null;
+        var v = cur;
+        changes.forEach(function (c) { if (c.time === time) cur = c.price; });
+        if (time === t.exit) inTrade = false;
+        return v;
+      });
+    }
     var lo = Math.min.apply(null, lows), hi = Math.max.apply(null, highs), pad = (hi - lo) * 0.06;
 
     // Draws the zone band, the level lines, and the entry/exit markers.
@@ -756,7 +1101,7 @@
           ctx.fillText(text, a.right + 6, py);
         }
         level(t.stopPrice, LOST, true, 'Stop');
-        if (t.target1 != null) { level(t.target1, WON, true, 'Target 1'); level(t.target2, WON, true, 'Target 2'); }
+        if (t.target1 != null) { level(t.target1, WON, true, isEma ? '+1R' : 'Target 1'); level(t.target2, WON, true, isEma ? '+2R' : 'Target 2'); }
         level(t.entryPrice, '#111111', false, 'Entry');
         // Entry and exit markers: a dot at the price, with the word above it.
         function marker(time, price, text, fill) {
@@ -771,6 +1116,17 @@
         }
         marker(t.entry.slice(11), t.entryPrice, 'Entry', '#C9A227');
         marker(t.exit, t.exitPrice, 'Exit', '#111111');
+        // The swing the starting stop came from: a small triangle under (or over) it.
+        if (isEma && t.swingPrice != null) {
+          var si = labels.indexOf(t.swingTime);
+          if (si >= 0) {
+            var sx = x.getPixelForValue(si), sy = y.getPixelForValue(t.swingPrice), dn = t.side === 'long' ? 1 : -1;
+            ctx.fillStyle = '#4A4E8C';
+            ctx.beginPath(); ctx.moveTo(sx, sy + dn * 4); ctx.lineTo(sx - 6, sy + dn * 14); ctx.lineTo(sx + 6, sy + dn * 14); ctx.closePath(); ctx.fill();
+            ctx.textAlign = 'center'; ctx.textBaseline = dn > 0 ? 'top' : 'bottom';
+            ctx.fillText('Swing', sx, sy + dn * 16);
+          }
+        }
         if (hasZone) {
           ctx.fillStyle = '#4A4E8C'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
           ctx.fillText('Zone', a.left + 4, y.getPixelForValue(t.zoneHigh) - 3);
@@ -793,7 +1149,11 @@
       title: function (items) { return items[0].label; },
       label: function (it) {
         var c = candles[it.dataIndex];
-        return ['Open ' + c[1].toFixed(2) + '   High ' + c[2].toFixed(2), 'Low ' + c[3].toFixed(2) + '   Close ' + c[4].toFixed(2)];
+        var out = ['Open ' + c[1].toFixed(2) + '   High ' + c[2].toFixed(2), 'Low ' + c[3].toFixed(2) + '   Close ' + c[4].toFixed(2)];
+        // EMA chart: the line values on this candle too.
+        Object.keys(lines).forEach(function (k) { if (lines[k][it.dataIndex] != null) out.push(LINE_NAMES[k] + ' ' + lines[k][it.dataIndex].toFixed(2)); });
+        if (stopPath && stopPath[it.dataIndex] != null) out.push('Stop ' + stopPath[it.dataIndex].toFixed(2));
+        return out;
       }
     };
     tradeChart = new Chart(document.getElementById('cTrade'), {
@@ -804,9 +1164,144 @@
         // Thick part from open to close (the body). Green = closed higher.
         { data: candles.map(function (c) { var a = Math.min(c[1], c[4]), b = Math.max(c[1], c[4]); return [a, b === a ? a + 0.005 : b]; }),
           backgroundColor: up.map(function (u) { return u ? WON : LOST; }), barPercentage: 0.75, categoryPercentage: 1, grouped: false }
-      ] },
+      ].concat(Object.keys(lines).map(function (k) {
+        // EMA and VWAP lines drawn over the candles.
+        return { type: 'line', data: lines[k], borderColor: LINE_COLORS[k], borderWidth: 1.5, borderDash: k === 'vwap' ? [5, 3] : [],
+          pointRadius: 0, pointHoverRadius: 0, spanGaps: true };
+      })).concat(stopPath ? [{ type: 'line', data: stopPath, borderColor: LOST, borderWidth: 2, stepped: 'before', pointRadius: 0, pointHoverRadius: 0 }] : []) },
       options: o, plugins: [marks]
     });
+  }
+
+  // ---------- Mentor package (PDF + chart pictures + data, zipped) ----------
+
+  var MAX_PACKAGE_STARS = 20;   // same cap as the server: each trade chart takes a moment
+
+  // Step 1: ask what to call the package. The date is added in front for you,
+  // and it is saved in the strategy's own folder.
+  // runId = a run from the History tab; left out = the latest results.
+  function makePackage(runId) {
+    if (!runId && !D.results.trades.length) { showMsg('err', 'No results yet. Run the backtest first.'); return; }
+    var me = D.strategies.filter(function (x) { return x.key === D.strategy; })[0];
+    var last = runId ? D.history.runs.filter(function (r) { return r.id === runId; })[0] : D.history.runs[0];
+    var suggest = (last && last.note) ? last.note : me.name + ' review';
+    var today = new Date();
+    var date = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+    openDialog('<h3>Name this mentor package</h3>' +
+      (runId ? '<p class="sub">From the run on <b>' + esc(last.when) + '</b>' + (last.note ? ' (' + esc(last.note) + ')' : '') + '.</p>' : '') +
+      '<label for="pkgName">Package name</label>' +
+      '<input type="text" id="pkgName" maxlength="60" value="' + esc(suggest) + '">' +
+      '<div class="hint">Saved as <b id="pkgWhere"></b><br>The date is added in front for you, and each strategy has its own folder.</div>' +
+      '<div class="buttons"><button onclick="closeDialog()">Cancel</button><button class="primary" id="pkgGo">Make package</button></div>');
+    var box = document.getElementById('pkgName');
+    // Same cleanup the server does, so the preview matches the real name.
+    var clean = function () {
+      var n = box.value.replace(/&/g, ' and ').replace(/[^A-Za-z0-9 ._-]+/g, ' ').replace(/\s+/g, ' ').replace(/^[ ._-]+|[ ._-]+$/g, '').slice(0, 60).trim();
+      return n || 'Mentor package';
+    };
+    // The package is a folder (PDF, images, data) with its zip inside it.
+    var preview = function () {
+      var n = date + ' ' + clean();
+      document.getElementById('pkgWhere').textContent = 'mentor-packages/' + me.folder + '/' + n + '/' + n + '.zip';
+    };
+    box.oninput = preview;
+    preview();
+    box.select();
+    document.getElementById('pkgGo').onclick = function () { buildPackage(clean(), runId); };
+  }
+
+  // Step 2: turns the charts into pictures, sends them to the server, and the
+  // server builds the PDF, images/, data/ and a .zip for the strategy on screen.
+  function buildPackage(packageName, runId) {
+    var fail = function (e) { closeDialog(); showMsg('err', e.message); };
+    var backTo = runId ? 'history' : 'trades';
+    openDialog('<h3>Making the mentor package</h3><p>Getting the results...</p>');
+    // A past run: fetch that run's results first. Otherwise use what is on screen.
+    if (runId) {
+      api('runResults', { run: runId }).then(function (d) { build(d.results, d.analysis); }).catch(fail);
+    } else {
+      build(D.results, D.analysis);
+    }
+
+    function build(runRes, runAnalysis) {
+      var starred = runRes.trades.filter(function (t) { return t.star; });
+      var list = starred.slice(0, MAX_PACKAGE_STARS);
+      var sampleCount = 0;
+      var withRun = function (body) { if (runId) body.run = runId; return body; };
+
+      // 1. The Results charts. Charts on a hidden tab have no size, so the
+      //    Results tab is shown for a moment while they are drawn and saved.
+      //    For a past run, its results are swapped in just for the drawing.
+      var onScreen = { results: D.results, analysis: D.analysis };
+      D.results = runRes; D.analysis = runAnalysis;
+      showTab('results');
+      exportMode = true;      // every box open while the charts are saved
+      drawResults();
+      var syms = Object.keys(D.results.symbols);
+      var chartImages = {};
+      charts.forEach(function (c) {
+        var id = c.canvas.id;
+        var name = id === 'cHour' ? 'wins-by-time' : id === 'cDist' ? 'how-trades-ended'
+          : 'money-' + String(syms[Number(id.slice(3))] || id).toLowerCase();
+        chartImages[name] = c.toBase64Image('image/png', 1);
+      });
+      exportMode = false;
+      D.results = onScreen.results; D.analysis = onScreen.analysis;
+      drawResults();          // back to the latest results and the boxes you had open
+      showTab(backTo);
+
+      // 2. Each starred trade's candle chart, one at a time (same pop-up as clicking a trade).
+      var tradeImages = [], i = 0;
+      function progress(text) {
+        var box = document.createElement('p');
+        box.className = 'warnbox'; box.style.margin = '0 0 10px'; box.textContent = text;
+        document.getElementById('dlgBody').prepend(box);
+      }
+      function next() {
+        if (i >= list.length) { send(); return; }
+        var t = list[i];
+        api('tradeChart', withRun({ key: t.key })).then(function (d) {
+          drawTradeChart(d.trade, d.candles, d.lines);
+          progress('Making the mentor package: trade chart ' + (i + 1) + ' of ' + list.length + '...');
+          tradeImages.push({ key: t.key, image: tradeChart.toBase64Image('image/png', 1) });
+          i++;
+          next();
+        }).catch(fail);
+      }
+
+      // 3. Send everything; the server writes the PDF and the zip.
+      function send() {
+        openDialog('<h3>Making the mentor package</h3><p><span class="spin" style="display:inline-block;vertical-align:-2px"></span> Writing the PDF and the zip...</p>');
+        api('makePackage', withRun({ name: packageName, charts: chartImages, trades: tradeImages })).then(function (d) {
+          load();   // so History lists the new package under its run
+          openDialog('<h3>Mentor package ready</h3><p>' + esc(d.message) + '</p>' +
+            '<p class="sub">Inside: <b>the PDF report</b>, named after the package (summary and analysis, charts, a page per starred trade, 10 sample trades with why each was picked, settings), ' +
+            '<b>images/</b> (every chart as a picture) and <b>data/</b> (spreadsheets of the trades and the settings file). ' +
+            'Send the .zip by email, text or AirDrop.</p>' +
+            '<div class="buttons"><button onclick="closeDialog()">Close</button><button onclick="openPackage(\'pdf\')">Open the PDF</button>' +
+            '<button class="primary" onclick="openPackage(\'zip\')">Show the zip in Finder</button></div>');
+        }).catch(fail);
+      }
+
+      openDialog('<h3>Making the mentor package</h3><p>Picking 10 sample trades...</p>');
+      // The server picks the 10 sample trades; add any that are not already starred.
+      api('sampleTrades', withRun({})).then(function (d) {
+        var have = {};
+        list.forEach(function (t) { have[t.key] = true; });
+        d.samples.forEach(function (smp) {
+          if (!have[smp.key]) { list.push({ key: smp.key }); have[smp.key] = true; sampleCount++; }
+        });
+        openDialog('<h3>Making the mentor package</h3><p>Drawing ' + list.length + ' trade chart(s): ' +
+          Math.min(starred.length, MAX_PACKAGE_STARS) + ' starred and ' + sampleCount + ' sample trades.' +
+          (starred.length > MAX_PACKAGE_STARS ? ' Only the first ' + MAX_PACKAGE_STARS + ' starred trades fit in one package.' : '') + '</p>');
+        next();
+      }).catch(fail);
+    }   // end of build()
+  }
+
+  // Opens the newest package: 'pdf' opens the report, 'zip' shows the zip in Finder.
+  function openPackage(which) {
+    api('openPackage', { which: which }).catch(function (e) { showMsg('err', e.message); });
   }
 
   // ---------- Settings tab ----------
@@ -816,7 +1311,8 @@
     var s = n.toLowerCase().replace(/_/g, ' ');
     s = s.charAt(0).toUpperCase() + s.slice(1);
     // Keep short trading terms in capitals: BOS (break of structure), R, A+.
-    return s.replace(/\bbos\b/i, 'BOS').replace(/ r$/, ' R').replace(/^A plus/, 'A+');
+    return s.replace(/\bbos\b/i, 'BOS').replace(/ r$/, ' R').replace(/^A plus/, 'A+')
+      .replace(/\b(qqq|mnq|ema|vwap)\b/gi, function (w) { return w.toUpperCase(); });
   }
 
   function drawSettings() {
@@ -824,14 +1320,26 @@
     D.settings.forEach(function (s) { (bySection[s.section] = bySection[s.section] || []).push(s); });
     var html = '';
     Object.keys(bySection).forEach(function (sec) {
-      html += '<div class="card"><h2>' + esc(sec) + '</h2>';
-      bySection[sec].forEach(function (s) {
+      var list = bySection[sec];
+      var changed = list.filter(function (s) { return s.name in edits; }).length;
+      // A section with unsaved changes always stays open, so nothing is hidden by accident.
+      var open = changed > 0 || openSections()[sec] === true;
+      html += '<details class="card set-sec" data-sec="' + esc(sec) + '"' + (open ? ' open' : '') + '>' +
+        '<summary>' + esc(sec) + ' <span class="count">' + list.length + ' setting' + (list.length === 1 ? '' : 's') + '</span>' +
+        (changed ? '<span class="changed-badge">' + changed + ' changed</span>' : '') + '</summary>';
+      list.forEach(function (s) {
         html += '<div class="set-row"><div><div class="name">' + esc(niceName(s.name)) + '</div><div class="code">' + esc(s.name) + '</div></div>' +
           '<div class="help">' + esc(s.help) + '</div><div>' + settingInput(s) + '</div></div>';
       });
-      html += '</div>';
+      html += '</details>';
     });
     document.getElementById('settingsBody').innerHTML = html;
+    // Remember each section's open/closed state when you click its title.
+    document.querySelectorAll('#settingsBody details.set-sec').forEach(function (d) {
+      d.addEventListener('toggle', function () {
+        var st = openSections(); st[d.dataset.sec] = d.open; saveOpenSections(st);
+      });
+    });
     drawSaveBar();
   }
 
@@ -868,8 +1376,26 @@
     drawSettings();
   }
 
+  // Which settings sections are open, remembered per strategy in this browser.
+  // Every section starts closed until you open it.
+  function openSections() {
+    try { return JSON.parse(localStorage.getItem('zayaOpen-' + STRAT) || '{}'); } catch (e) { return {}; }
+  }
+  function saveOpenSections(st) {
+    try { localStorage.setItem('zayaOpen-' + STRAT, JSON.stringify(st)); } catch (e) { /* not remembered, that is fine */ }
+  }
+  // Open all / Close all buttons.
+  function setAllSections(open) {
+    var st = {};
+    document.querySelectorAll('#settingsBody details.set-sec').forEach(function (d) { d.open = open; st[d.dataset.sec] = open; });
+    saveOpenSections(st);
+  }
+
   function drawSaveBar() {
     var n = Object.keys(edits).length;
+    var top = document.getElementById('saveSettingsTop');
+    top.disabled = n === 0;
+    top.textContent = n ? 'Save ' + n + ' setting' + (n === 1 ? '' : 's') : 'Save settings';
     document.getElementById('saveBar').classList.toggle('on', n > 0);
     document.getElementById('saveBarText').textContent = n + ' setting' + (n === 1 ? '' : 's') + ' changed, not saved yet';
   }
@@ -895,8 +1421,8 @@
       document.getElementById('historyBody').innerHTML = html;
       return;
     }
-    html += '<div class="scroll"><table><thead><tr><th>When</th><th>Why</th><th>What changed</th><th>Results</th></tr></thead><tbody>';
-    h.runs.forEach(function (r) {
+    html += '<div class="scroll"><table><thead><tr><th>When</th><th>Why</th><th>What changed</th><th>Results</th><th></th></tr></thead><tbody>';
+    h.runs.forEach(function (r, i) {
       var changed = Object.keys(r.changed || {}).map(function (k) {
         return '<span class="chg">' + esc(k) + ': ' + esc(fmt(r.changed[k][0])) + ' &rarr; ' + esc(fmt(r.changed[k][1])) + '</span>';
       }).join('') || '<span class="sub">' + (r.first ? 'first logged run' : 'no setting changes') + '</span>';
@@ -905,9 +1431,47 @@
         return '<div><span class="swatch" style="background:' + symColor(sym) + '"></span><b>' + esc(sym) + '</b> ' +
           s.trades + ' trades, ' + s.winRate + '% won, ' + signed(s.avgR) + ' R avg, ' + signed(s.returnPct, 1) + '%</div>';
       }).join('');
-      html += '<tr><td class="mono" style="white-space:nowrap">' + esc(r.when) + '</td><td>' + (esc(r.note) || '<span class="sub">-</span>') + '</td><td>' + changed + '</td><td style="font-size:13px">' + res + '</td></tr>';
+      var an = asAnalysis(r.analysis), v = an && an.verdict;
+      var write = an ? '<button class="verdict-link" onclick="openRunAnalysis(' + i + ')"><span class="dot tone-' + esc(v ? v.tone : 'info') + '" style="background:' +
+        (v ? { bad: 'var(--red)', watch: '#D99A00', good: 'var(--green)' }[v.tone] || '#9A958C' : '#9A958C') + '"></span><span>' +
+        esc(v ? v.headline : 'Read the analysis') + '</span></button>' : '';
+      // Packages already made from this run, each with Open PDF / Show in Finder.
+      var pkgs = (r.packages || []).map(function (p, j) {
+        return '<div class="pkg-row"><span>&#128230; ' + esc(p.name) + '</span>' +
+          '<button class="small" onclick="openSavedPackage(' + i + ',' + j + ',\'pdf\')">Open PDF</button>' +
+          '<button class="small" onclick="openSavedPackage(' + i + ',' + j + ',\'zip\')">Show in Finder</button></div>';
+      }).join('');
+      var actions = '<td class="run-actions">' +
+        (r.canPackage
+          ? '<button class="small" onclick="makePackage(\'' + esc(r.id) + '\')">&#128230; Package</button>'
+          : '<button class="small" disabled title="This run is from before runs were saved, so its trades are gone.">&#128230; Package</button>') +
+        '<button class="small danger" onclick="deleteRun(' + i + ')">Delete</button></td>';
+      html += '<tr><td class="mono" style="white-space:nowrap">' + esc(r.when) + '</td><td>' + (esc(r.note) || '<span class="sub">-</span>') + '</td><td>' + changed + '</td><td style="font-size:13px">' + res + write + pkgs + '</td>' + actions + '</tr>';
     });
     document.getElementById('historyBody').innerHTML = html + '</tbody></table></div></div>';
+  }
+
+  // History: open a package made from a past run.
+  function openSavedPackage(i, j, which) {
+    var p = D.history.runs[i].packages[j];
+    api('openPackage', { which: which, zip: p.zip }).catch(function (e) { showMsg('err', e.message); });
+  }
+
+  // History: delete one run, after a clear "are you sure".
+  function deleteRun(i) {
+    var r = D.history.runs[i];
+    openDialog('<h3>Delete this backtest run?</h3>' +
+      '<p>The run on <b>' + esc(r.when) + '</b>' + (r.note ? ' (' + esc(r.note) + ')' : '') + ' will be removed from History, ' +
+      'along with its saved trades. Packages you already made from it are kept.</p>' +
+      '<p><b>This cannot be undone.</b> Your current results and settings are not changed.</p>' +
+      '<div class="buttons"><button id="cancelBtn" onclick="closeDialog()">Cancel</button>' +
+      '<button class="primary danger" id="delBtn">Delete run</button></div>');
+    document.getElementById('cancelBtn').focus();
+    document.getElementById('delBtn').onclick = function () {
+      closeDialog();
+      api('deleteRun', { run: r.id }).then(function (d) { showMsg('ok', d.message); load(); })
+        .catch(function (e) { showMsg('err', e.message); });
+    };
   }
 
   // ---------- Run backtest ----------
@@ -923,7 +1487,7 @@
     openDialog('<h3>Run the backtest</h3>' + warn +
       '<p>Replays ' + esc(settingValue('START_DATE')) + ' to ' + esc(settingValue('END_DATE') || 'yesterday') +
       ' for ' + esc((settingValue('SYMBOLS') || []).join(' and ')) + '. It can take a few minutes, and it downloads new candles from Alpaca if needed.</p>' +
-      '<label>Why are you running this? (optional, saved in Run history)</label>' +
+      '<label>Why are you running this? (optional, saved in History)</label>' +
       '<input type="text" id="runNote" maxlength="200" placeholder="e.g. testing first hour only, per mentor">' +
       '<div class="buttons"><button onclick="closeDialog()">Cancel</button><button class="primary" id="runOk">Run it</button></div>');
     document.getElementById('runOk').onclick = function () {
@@ -1027,11 +1591,41 @@
   function openDialog(html, wide) {
     document.getElementById('dlg').classList.toggle('wide', !!wide);
     document.getElementById('dlgBody').innerHTML = html;
+    // Show the Cmd + Enter shortcut on the pop-up's main button.
+    var main = mainDialogButton();
+    if (main) main.insertAdjacentHTML('beforeend', '<span class="kbd">&#8984;&#8629;</span>');
     document.getElementById('dlg').showModal();
     var first = document.querySelector('#dlgBody input[type=text]');
     if (first) first.focus();
   }
   function closeDialog() { document.getElementById('dlg').close(); }
+
+  // The pop-up's main (dark/gold) button, the one Cmd + Enter presses.
+  function mainDialogButton() {
+    // Red (danger) buttons like Delete are left out on purpose: they need a real click.
+    var all = document.querySelectorAll('#dlgBody .buttons button.primary:not(.danger)');
+    return all.length ? all[all.length - 1] : null;
+  }
+
+  // Cmd + Enter (Ctrl + Enter on Windows) = press the main button:
+  //   in a pop-up -> its main button (Save, Push, Run it, Star it...)
+  //   on the Settings tab with changes -> Save settings
+  // Pushing to GitHub still shows its "Push to GitHub?" box, so a push
+  // takes two Cmd + Enters and can never happen from one stray keypress.
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Enter' || !(ev.metaKey || ev.ctrlKey)) return;
+    if (document.getElementById('dlg').open) {
+      var main = mainDialogButton();
+      if (main && !main.disabled) { ev.preventDefault(); main.click(); }
+      return;
+    }
+    if (document.getElementById('tab-settings').classList.contains('on')) {
+      // A box only counts its new value once you leave it, so count it now.
+      var box = document.activeElement;
+      if (box && box.dataset && box.dataset.name) settingChanged(box);
+      if (Object.keys(edits).length) { ev.preventDefault(); saveSettings(); }
+    }
+  });
 
   // Are-you-sure box. Cancel is focused, so Enter never confirms by accident.
   function confirmBox(title, html, okText, onOk) {

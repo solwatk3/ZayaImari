@@ -8,7 +8,7 @@ A Python trading bot that finds and trades a 5-minute supply-and-demand day trad
 ## Tech setup
 - Language: Python 3.15 (managed with **uv**)
 - Add an add-on: `uv add package-name`
-- Run the backtest: `cd backtest` then `uv run python backtest.py`
+- Run the backtest: `cd backtest` then `uv run python backtest.py` (supply and demand) or `uv run python ema_backtest.py` (EMA crossing)
 - Set up on a new computer: `uv sync`
 - Open the dashboard: Spotlight > Zaya, or `.venv/bin/python dashboard/server.py`
 - Rebuild the Spotlight app after editing the launcher: `osacompile -o ~/Applications/Zaya.app ~/Claude_Projects/ZayaImari/zaya-launcher.applescript`
@@ -20,12 +20,16 @@ A Python trading bot that finds and trades a 5-minute supply-and-demand day trad
   - `settings.py` - every number the bot uses; change settings here, not in the strategy
   - `strategy.py` - the 4-step setup rules (trend, break of structure, zone tap, entry)
   - `backtest.py` - replays past data and reports results to `results/`
-  - `data_loader.py` - downloads and caches price data from Alpaca
+  - `data_loader.py` - downloads and caches price data from Alpaca (5-min by default; the EMA test asks for 1-min)
+  - `ema_settings.py`, `ema_strategy.py`, `ema_backtest.py` - Strategy 2: mentor's EMA crossing, Version 1 (1-min, MNQ). Results go to `results/ema_trades_MNQ.csv` and `results/ema_daily_MNQ.csv`
 - `dashboard/` - the Zaya dashboard (local web page to view results, edit settings, run the backtest, save to GitHub)
   - `server.py` - tiny local server (Python built-ins + pandas), http://127.0.0.1:4848 only
   - `index.html` - the page (BookedUp colors). Charts use Chart.js saved in `vendor/`
-  - `run-history.jsonl` - every backtest run from the dashboard, with settings used and what changed (overfitting guard)
-  - `stars.json` - trades starred for mentor review; export goes to `docs/mentor-review.md`
+  - `run-history.jsonl` - every backtest run from the dashboard, with settings used, what changed and the written analysis (overfitting guard)
+  - `run-archive/<strategy>/<run id>/` (gitignored) - each run's trade files, so History can package or delete any run; last 50 per strategy kept
+  - `packages.json` (gitignored) - every mentor package made and which run it came from
+  - `stars.json` / `stars-ema.json` - trades starred for mentor review; export goes to `docs/mentor-review.md` / `docs/mentor-review-ema.md`
+  - Make mentor package button writes `mentor-packages/<strategy folder>/<date> <name>/` (gitignored): <date> <name>.pdf (fpdf2), images/, data/, and <date> <name>.zip, all in the same folder
 - `bot/` - empty placeholder folders for the live bot (`broker`, `data_feed`, `risk`, `strategies`, `bot_logging`, `tests`)
 - `docs/` - `progress.md`, `session-log.md`, and `memory.md` (decisions)
 

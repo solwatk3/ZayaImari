@@ -15,9 +15,11 @@ _Last updated: 2026-12-07_
 - [x] Built the Zaya dashboard (`dashboard/`): results + charts, trades with mentor stars, settings form, run backtest, run history, save to GitHub (2026-12-07)
 
 ## 🔄 In Progress
-- [ ] Dashboard: first real use on the Mac, then commit it
+- [ ] EMA Cross Version 1: built and tested on stand-in data; needs its first real run on the Mac (downloads 1-minute QQQ data the first time)
 
 ## ⏭️ Next
+- [ ] Run EMA Cross from the dashboard, review results with mentor, pick a daily loss limit and max stop distance
+- [ ] Get real MNQ 1-minute data (Databento or AMP/NinjaTrader export) and re-run EMA Cross
 - [ ] Pull 5-10 sample trades (winners and losers) and check them on TradingView with mentor: does the bot see the same setups she would?
 - [ ] Based on that review, fix how the bot reads zones / break of structure if needed
 - [ ] Then a few targeted tests (for example: first hour only, trade with the bigger trend only)

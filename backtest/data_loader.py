@@ -36,8 +36,9 @@ def _end_date():
     return (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
 
 
-def _download(symbol, start, end):
-    """Ask Alpaca for the candles and return them as a table."""
+def _download(symbol, start, end, minutes):
+    """Ask Alpaca for the candles and return them as a table.
+    minutes = candle size (5 for the supply-and-demand test, 1 for EMA)."""
     # These imports live here so the rest of the bot still loads
     # even before alpaca-py is installed.
     from alpaca.data.historical import StockHistoricalDataClient
@@ -55,7 +56,7 @@ def _download(symbol, start, end):
 
     request = StockBarsRequest(
         symbol_or_symbols=symbol,
-        timeframe=TimeFrame(settings.TIMEFRAME_MINUTES, TimeFrameUnit.Minute),
+        timeframe=TimeFrame(minutes, TimeFrameUnit.Minute),
         start=datetime.strptime(start, "%Y-%m-%d"),
         end=datetime.strptime(end, "%Y-%m-%d") + timedelta(days=1),
         feed=feed,
@@ -72,23 +73,27 @@ def _download(symbol, start, end):
     return table[["timestamp", "open", "high", "low", "close", "volume"]]
 
 
-def load_candles(symbol):
+def load_candles(symbol, timeframe_minutes=None, start_date=None):
     """
     Return a table of regular-hours candles for one symbol,
     with times converted to Central Time.
+    timeframe_minutes and start_date are optional. Left out, they come
+    from settings.py (the supply-and-demand test). The EMA test passes
+    its own (1-minute candles).
     """
-    start = settings.START_DATE
+    minutes = timeframe_minutes or settings.TIMEFRAME_MINUTES
+    start = start_date or settings.START_DATE
     end = _end_date()
     os.makedirs(DATA_FOLDER, exist_ok=True)
     cache_file = os.path.join(
-        DATA_FOLDER, f"{symbol}_{settings.TIMEFRAME_MINUTES}min_{start}_to_{end}.csv")
+        DATA_FOLDER, f"{symbol}_{minutes}min_{start}_to_{end}.csv")
 
     # Use the saved copy if we already downloaded this exact range.
     if os.path.exists(cache_file):
         print(f"  Loading saved data for {symbol}")
         table = pd.read_csv(cache_file)
     else:
-        table = _download(symbol, start, end)
+        table = _download(symbol, start, end, minutes)
         table.to_csv(cache_file, index=False)
 
     # Convert times from UTC to Central Time.
