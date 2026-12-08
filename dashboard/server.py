@@ -94,7 +94,18 @@ def get_strategy(body):
     key = body.get("strategy") or "sd"
     if key not in STRATEGIES:
         raise ValueError("Unknown strategy.")
-    return dict(STRATEGIES[key], key=key)
+    return dict(STRATEGIES[key], key=key, name=strategy_name(key))
+
+
+# Your own names for the strategies (Rename strategy in the Strategy menu).
+# Only the name shown changes: the code, settings files and the
+# mentor-packages folder stay the same.
+STRATEGY_NAMES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "strategy-names.json")
+
+
+def strategy_name(key):
+    """The strategy's name: your renamed one, or the built-in one."""
+    return read_json(STRATEGY_NAMES_FILE, {}).get(key) or STRATEGIES[key]["name"]
 
 
 # Apps opened from Spotlight get a bare PATH, so add Homebrew's folders
@@ -579,12 +590,30 @@ def check_variation_name(name):
     return name
 
 
+def job_running():
+    """True while a backtest, batch run or GitHub save is running."""
+    return bool(job and job["status"] == "running")
+
+
+def no_changes_while_running():
+    """Settings must not change while a run is using them."""
+    if job_running():
+        raise ValueError("A run is going. Wait for it to finish before changing settings.")
+
+
 def act_choose_variation(body):
-    """Makes a variation active: writes its values into the settings file.
-    Settings the variation does not have (added later) keep their value."""
+    """Makes a variation active (the Variation menu)."""
+    no_changes_while_running()
     st = get_strategy(body)
+    count = apply_variation(st, str(body.get("name", "")))
+    return {"message": f"Switched to the variation \"{body.get('name')}\" ({count} setting(s) changed)."}
+
+
+def apply_variation(st, name):
+    """Writes a variation's values into the settings file and makes it the
+    active one. Settings the variation does not have (added later) keep
+    their value. Returns how many settings changed."""
     data = read_variations(st)
-    name = str(body.get("name", ""))
     if name not in data["list"]:
         raise ValueError("That variation does not exist anymore.")
     current = settings_snapshot(st)
@@ -593,12 +622,13 @@ def act_choose_variation(body):
         save_settings(changes, st)
     data["active"] = name
     write_json(variations_file(st), data)
-    return {"message": f"Switched to the variation \"{name}\" ({len(changes)} setting(s) changed)."}
+    return len(changes)
 
 
 def act_save_variation_as(body):
     """Saves any unsaved edits to the settings file, then stores the result
     as a new variation and makes it the active one."""
+    no_changes_while_running()
     st = get_strategy(body)
     name = check_variation_name(body.get("name"))
     data = read_variations(st)
@@ -610,6 +640,59 @@ def act_save_variation_as(body):
     data["active"] = name
     write_json(variations_file(st), data)
     return {"message": f"Saved the variation \"{name}\". It is now the active one."}
+
+
+def act_rename_variation(body):
+    """Renames a variation, keeping its place in the menu. Past runs in
+    History are renamed too, so Compare and the run list stay consistent.
+    Packages already made keep the name they were made with."""
+    no_changes_while_running()
+    st = get_strategy(body)
+    data = read_variations(st)
+    old = str(body.get("old", ""))
+    new = check_variation_name(body.get("name"))
+    if old not in data["list"]:
+        raise ValueError("That variation does not exist anymore.")
+    if new == old:
+        return {"message": "The name did not change."}
+    if new in data["list"]:
+        raise ValueError(f"There is already a variation called \"{new}\". Pick another name.")
+    # Rebuild the list in the same order with the new name in the old one's place.
+    data["list"] = {(new if k == old else k): v for k, v in data["list"].items()}
+    if data["active"] == old:
+        data["active"] = new
+    write_json(variations_file(st), data)
+
+    # History: "old" and "old (edited)" become "new" and "new (edited)".
+    runs, changed = read_history(), 0
+    for r in runs:
+        v = r.get("variation") or ""
+        if r.get("strategy", "sd") == st["key"] and v in (old, old + " (edited)"):
+            r["variation"] = new + v[len(old):]
+            changed += 1
+    if changed:
+        tmp = HISTORY_FILE + ".tmp"          # write a copy first, then swap it in (crash-safe)
+        with open(tmp, "w", encoding="utf-8") as f:
+            for r in runs:
+                f.write(json.dumps(r) + "\n")
+        os.replace(tmp, HISTORY_FILE)
+    return {"message": f"Renamed \"{old}\" to \"{new}\" ({changed} past run(s) in History updated)."}
+
+
+def act_rename_strategy(body):
+    """Renames a strategy on the dashboard. Only the name shown changes."""
+    no_changes_while_running()
+    st = get_strategy(body)
+    name = str(body.get("name") or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9 +_().,:&\-]{1,40}", name):
+        raise ValueError("Give the strategy a name of up to 40 letters, numbers, spaces or + - _ ( ) . , : &")
+    others = [strategy_name(k) for k in STRATEGIES if k != st["key"]]
+    if name in others:
+        raise ValueError(f"Another strategy is already called \"{name}\".")
+    names = read_json(STRATEGY_NAMES_FILE, {})
+    names[st["key"]] = name
+    write_json(STRATEGY_NAMES_FILE, names)
+    return {"message": f"Renamed the strategy to \"{name}\". Its packages still go to mentor-packages/{st['folder']}/."}
 
 
 def act_delete_variation(body):
@@ -703,21 +786,28 @@ def run_context(body):
     return st, folder, entry
 
 
-def add_history(note, st):
-    """Logs a finished run: which strategy, when, why, the settings used,
-    what changed since that strategy's last run, and the headline numbers."""
+def add_history(note, st, window=None):
+    """Logs a finished run: which strategy, when, why, the test dates, the
+    settings used, what changed since that strategy's last run, and the
+    headline numbers. Returns the new entry."""
     runs = [r for r in read_history() if r.get("strategy", "sd") == st["key"]]
     snap = settings_snapshot(st)
     prev = runs[-1]["settings"] if runs else {}
     changed = {k: [prev.get(k), v] for k, v in snap.items() if prev and prev.get(k) != v}
     r = results(st)
     rid = datetime.now().strftime("%Y%m%d-%H%M%S")
+    # Two runs can finish in the same second in a batch: keep ids unique.
+    taken = {run_id(x) for x in read_history() if x.get("strategy", "sd") == st["key"]}
+    base, n = rid, 2
+    while rid in taken or os.path.exists(os.path.join(ARCHIVE_DIR, st["key"], rid)):
+        rid, n = f"{base}-{n}", n + 1
     entry = {
         "id": rid,
         "strategy": st["key"],
         "when": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "note": note,
         "variation": active_variation_label(st),   # which named set of settings was used
+        "window": window or {"start": "", "end": ""},   # test dates ("" = no limit)
         "first": not runs,          # nothing to compare the first run to
         "changed": changed,
         "results": headline_numbers(r),
@@ -728,6 +818,7 @@ def add_history(note, st):
     with open(HISTORY_FILE, "a", encoding="utf-8") as f:
         f.write(json.dumps(entry) + "\n")
     archive_run(st, rid)
+    return entry
 
 
 def history(st):
@@ -785,6 +876,15 @@ def act_delete_run(body):
 COMPARE_MAX = 4      # most runs you can compare at once
 
 
+def window_label(entry):
+    """A run's test dates in words. Runs from before dates could be picked
+    used all the data."""
+    w = entry.get("window") or {}
+    if not w.get("start") and not w.get("end"):
+        return "all data"
+    return f"{w.get('start') or 'start of data'} to {w.get('end') or 'latest data'}"
+
+
 def act_compare_list(body):
     """Every logged run from every strategy, newest first, for the
     Compare tab's checkboxes."""
@@ -794,8 +894,9 @@ def act_compare_list(body):
         if key not in STRATEGIES:
             continue
         saved = os.path.join(ARCHIVE_DIR, key, run_id(r))
-        out.append({"strategy": key, "strategyName": STRATEGIES[key]["name"], "id": run_id(r),
+        out.append({"strategy": key, "strategyName": strategy_name(key), "id": run_id(r),
                     "when": r["when"], "note": r.get("note", ""), "variation": r.get("variation", ""),
+                    "window": window_label(r),
                     "canCompare": os.path.isdir(saved) and bool(os.listdir(saved))})
     return {"runs": out, "max": COMPARE_MAX}
 
@@ -869,6 +970,7 @@ def act_compare(body):
         settings_by_run.append((name + " (" + entry["when"] + ")", key, entry.get("settings") or {}))
         for sym, part in trades.groupby("symbol", sort=True):
             columns.append({"strategy": key, "strategyName": st["name"], "when": entry["when"],
+                            "window": window_label(entry),
                             "note": entry.get("note", ""), "variation": entry.get("variation", ""),
                             "symbol": sym, "stats": compare_stats(part.reset_index(drop=True), start)})
 
@@ -892,7 +994,9 @@ def act_compare(body):
         if any(v != values[0] for v in values):
             differ.append({"name": k, "values": values})
     return {"columns": columns, "runLabels": [n for n, _, _ in settings_by_run], "settingsDiffer": differ,
-            "mixedStrategies": len({k for _, k, _ in settings_by_run}) > 1}
+            "mixedStrategies": len({k for _, k, _ in settings_by_run}) > 1,
+            # True when every run took trades in the same test dates (fair comparison).
+            "sameWindow": len({c["window"] for c in columns}) == 1}
 
 
 # ==================== Comparison package (for the mentor) ====================
@@ -913,6 +1017,83 @@ COMPARE_ROWS = [
     ("Average R per trade", "avgR", "num", "high"),
     ("Trades", "trades", "int", None),
 ]
+
+
+COMPARE_CHART_TRADES = 6     # same-date trades charted in a comparison package
+
+
+def spread_pick(pool, k):
+    """k items evenly spaced through pool (already in date order), so the
+    picks land across the whole test instead of bunching together."""
+    if k <= 0 or not pool:
+        return []
+    if len(pool) <= k:
+        return list(pool)
+    return [pool[int((j + 0.5) * len(pool) / k)] for j in range(k)]
+
+
+def outcome_text(row):
+    """How one trade ended, in a few words: 'trailing hit, +0.80R, $45.10'."""
+    how = row.get("exit_reason") if isinstance(row.get("exit_reason"), str) else ("won" if row["profit"] > 0 else "lost")
+    return f"{how}, {row['r_multiple']:+.2f}R, {money_text(row['profit'])}"
+
+
+def act_compare_trades(body):
+    """Picks the trades to chart in a comparison package, ON THE SAME DATES
+    in every run so the charts can be compared:
+      - Same strategy: trades that EVERY run entered at the same time
+        (same entry), preferring ones where the runs ended differently,
+        spread across the test.
+      - Different strategies (entries differ): the same DAYS, using each
+        run's first trade that day.
+    Returns {"kind", "groups": [{"title", "why", "trades": [...one per run]}]}."""
+    d = act_compare(body)                 # also checks the picks
+    picks = body["runs"]
+    tables = []
+    for p in picks:
+        st = get_strategy({"strategy": p["strategy"]})
+        tr = load_trades(st, os.path.join(ARCHIVE_DIR, st["key"], str(p["id"])))
+        tr["key"] = [trade_key(s, e) for s, e in zip(tr["symbol"], tr["entry_time"])]
+        tr["day"] = tr["entry_time"].dt.strftime("%Y-%m-%d")
+        tables.append((p, tr))
+
+    def item(i, row):
+        """One run's trade in a group."""
+        p = tables[i][0]
+        return {"strategy": p["strategy"], "run": str(p["id"]), "key": row["key"],
+                "label": f"{i + 1}. {d['runLabels'][i]}", "outcome": outcome_text(row),
+                # Entry and exit clock times, so the page can give every chart the same time span.
+                "entry": row["entry_time"].strftime("%H:%M"), "exit": row["exit_time"].strftime("%H:%M")}
+
+    groups = []
+    common = set.intersection(*[set(tr["key"]) for _, tr in tables]) if not d["mixedStrategies"] else set()
+    if common:
+        kind = "same entry"
+        by_key = [tr.set_index("key") for _, tr in tables]
+        differ, same = [], []
+        for k in sorted(common, key=lambda k: k[-16:]):          # date order (key ends in date and time)
+            rows = [bk.loc[k] for bk in by_key]
+            ends = {r.get("exit_reason", "") for r in rows}
+            rs = [float(r["r_multiple"]) for r in rows]
+            (differ if len(ends) > 1 or max(rs) - min(rs) > 0.25 else same).append(k)
+        chosen = spread_pick(differ, COMPARE_CHART_TRADES)
+        chosen += spread_pick(same, COMPARE_CHART_TRADES - len(chosen))
+        for k in sorted(chosen, key=lambda k: k[-16:]):
+            rows = [bk.loc[k].to_dict() | {"key": k} for bk in by_key]
+            ended_differently = k in differ
+            groups.append({"title": f"Same entry: {k}",
+                           "why": ("Every run took this exact trade, and they ended differently." if ended_differently
+                                   else "Every run took this exact trade, and they ended the same way."),
+                           "trades": [item(i, r) for i, r in enumerate(rows)]})
+    else:
+        kind = "same day"
+        days = sorted(set.intersection(*[set(tr["day"]) for _, tr in tables]))
+        for day in spread_pick(days, COMPARE_CHART_TRADES):
+            rows = [tr[tr["day"] == day].iloc[0].to_dict() for _, tr in tables]
+            groups.append({"title": f"Same day: {day}",
+                           "why": "These runs do not take the same entries, so this shows each run's first trade on the same day.",
+                           "trades": [item(i, r) for i, r in enumerate(rows)]})
+    return {"kind": kind, "groups": groups}
 
 
 def compare_value_text(v, how):
@@ -952,7 +1133,7 @@ def compare_summary(d):
     return lines
 
 
-def build_compare_pdf(path, d, chart_path, title):
+def build_compare_pdf(path, d, chart_path, title, trade_groups=None):
     """Writes the comparison report PDF (landscape, like the other packages)."""
     Report = make_report_class()
     pdf = Report(orientation="L", format="Letter")
@@ -970,11 +1151,15 @@ def build_compare_pdf(path, d, chart_path, title):
     pdf.ln(3)
 
     heading(pdf, "Runs compared")
-    rows = [["#", "Name", "Strategy", "Symbol", "Run on", "Why"]]
+    rows = [["#", "Name", "Strategy", "Symbol", "Test dates", "Run on", "Why"]]
     for i, c in enumerate(cols, 1):
         why = c["note"] if c["note"] and c["note"] != c["label"] else "-"     # skip it when it is the name
-        rows.append([str(i), c["label"], c["strategyName"], c["symbol"], c["when"], why])
-    simple_table(pdf, rows, (6, 60, 26, 14, 26, 70), 9)
+        rows.append([str(i), c["label"], c["strategyName"], c["symbol"], c["window"], c["when"], why])
+    simple_table(pdf, rows, (6, 56, 24, 12, 44, 26, 52), 9)
+    if not d["sameWindow"]:
+        body_text(pdf, "Warning: these runs did not use the same test dates, so the comparison is not exact.",
+                  10, LOSS_RGB, bold=True)
+        pdf.ln(2)
 
     heading(pdf, "What the numbers say")
     for line in compare_summary(d):
@@ -1015,6 +1200,41 @@ def build_compare_pdf(path, d, chart_path, title):
                        "to trust than one that jumps around, even when both end in the same place.", 9.5, MUTED)
         pdf.ln(2)
         fit_image(pdf, chart_path, 150)
+
+    # ---- Same-date trade charts: one page per trade (or day), each run side by side ----
+    for g in trade_groups or []:
+        pdf.add_page()
+        heading(pdf, g["title"])
+        body_text(pdf, g["why"], 9.5, MUTED)
+        pdf.ln(2)
+        n = len(g["trades"])
+        per_row = 1 if n == 1 else 2
+        gap = 6
+        w = (pdf.w - pdf.l_margin - pdf.r_margin - gap * (per_row - 1)) / per_row
+        y0 = pdf.get_y()
+        row_h = 0
+        for i, tr in enumerate(g["trades"]):
+            col = i % per_row
+            if col == 0 and i:
+                y0 += row_h + 4                     # next row below the tallest chart in this row
+                row_h = 0
+            x = pdf.l_margin + col * (w + gap)
+            pdf.set_xy(x, y0)
+            pdf.set_font("Helvetica", "B", 9.5)
+            pdf.set_text_color(*INK)
+            pdf.cell(w, 5, pdf_text(tr["label"]), new_x="LEFT", new_y="NEXT")
+            pdf.set_font("Helvetica", "", 8.5)
+            pdf.set_text_color(*MUTED)
+            pdf.cell(w, 4.5, pdf_text(tr["outcome"]), new_x="LEFT", new_y="NEXT")
+            h = 9.5
+            if tr.get("image"):
+                from PIL import Image
+                with Image.open(tr["image"]) as im:
+                    w_px, h_px = im.size
+                ih = w * h_px / w_px
+                pdf.image(tr["image"], x=x, y=y0 + 10, w=w, h=ih)
+                h += ih
+            row_h = max(row_h, h)
 
     # ---- Last page: settings that differ ----
     pdf.add_page()
@@ -1061,6 +1281,21 @@ def act_make_compare_package(body):
         chart_path = os.path.join(img_dir, "profit-over-time.png")
         save_png(body["chart"], chart_path)
 
+    # 1b. Same-date trade charts drawn on the page. The groups are worked out
+    #     again here, so only pictures for those exact trades are accepted.
+    trade_groups = []
+    images = body.get("tradeCharts") or []
+    if images:
+        picked = act_compare_trades(body)["groups"]
+        for gi, g in enumerate(picked):
+            for ri, tr in enumerate(g["trades"]):
+                img = next((x.get("image") for x in images if x.get("group") == gi and x.get("run") == ri), None)
+                if img:
+                    path = os.path.join(img_dir, f"trade-{gi + 1:02d}-run-{ri + 1}.png")
+                    save_png(img, path)
+                    tr["image"] = path
+        trade_groups = picked
+
     # 2. Data: the side-by-side table, the settings that differ, and every run's trades.
     cols = d["columns"]
     table = pd.DataFrame({f"{i}. {c['label']}": [compare_value_text(c["stats"].get(key), how)
@@ -1078,7 +1313,7 @@ def act_make_compare_package(body):
 
     # 3. The PDF, named like the package so it is easy to find on an iPad.
     pdf_path = os.path.join(folder, name + ".pdf")
-    build_compare_pdf(pdf_path, d, chart_path, name)
+    build_compare_pdf(pdf_path, d, chart_path, name, trade_groups)
 
     # 4. Zip it (built next to the folder, then moved inside, like the other packages).
     built = shutil.make_archive(folder, "zip", cmp_dir, name)
@@ -1102,10 +1337,18 @@ ENDING_WORDS = {
     "initial stop hit": "hit the starting stop",
     "breakeven hit": "were stopped at entry after reaching +1R",
     "locked +1R hit": "were stopped at the locked +1R",
-    "trailing hit": "hit the trailing stop after +2R",
+    "trailing hit": "hit the trailing stop",            # when the trail starts depends on the run's settings
     "end of day (2:55 PM close)": "were closed at 2:55 PM",
     "end of day (market closed early)": "were closed early on a short market day",
 }
+
+
+def ending_words(reason):
+    """Plain words for one exit reason. Profit-target reasons carry their
+    own R level (for example "profit target (+2R) hit")."""
+    if reason.startswith("profit target"):
+        return "closed at the " + reason.replace(" hit", "")
+    return ENDING_WORDS.get(reason, reason)
 
 
 def hour_label(hour):
@@ -1220,7 +1463,7 @@ def analyze(st, res, prev_run, changed):
         shares = trades["exit_reason"].value_counts(normalize=True)
         stop = shares.get("initial stop hit", 0)
         eod = shares.get("end of day (2:55 PM close)", 0)
-        text = "; ".join(f"{v * 100:.0f}% {ENDING_WORDS.get(k, k)}" for k, v in shares.head(3).items()) + "."
+        text = "; ".join(f"{v * 100:.0f}% {ending_words(k)}" for k, v in shares.head(3).items()) + "."
         if stop >= 0.5:
             tone, head = "bad", "Most trades hit the starting stop"
         elif eod >= 0.2:
@@ -1349,35 +1592,63 @@ def current_analysis(st, res):
 
 # ==================== Background jobs ====================
 
-def start_job(title, steps, after=None):
+def start_job(title, steps, after=None, keep_going=False, cleanup=None, info=None):
     """Runs a list of steps one after another in the background.
-    steps: list of (label, [program, args...], folder).
-    after: a function to call if every step worked."""
+    steps: list of (label, [program, args...], folder) or
+           (label, [program, args...], folder, extras) where extras may have
+           "env" (extra environment values), "before" and "after" (functions
+           called around that step; "after" only if the step worked).
+    after: a function to call if every step worked.
+    keep_going: carry on with the next step when one fails (batch runs).
+    cleanup: a function that ALWAYS runs at the end, even after a failure.
+    info: extra values shown on the page with the job (the batch's run list)."""
     global job
     with job_lock:
         if job and job["status"] == "running":
             raise ValueError("Something is already running. Wait for it to finish.")
-        job = {"title": title, "status": "running", "log": "", "started": time.time()}
+        job = dict({"title": title, "status": "running", "log": "", "started": time.time()}, **(info or {}))
 
     def worker():
         global job
+        failed = False
         try:
-            for label, args, cwd in steps:
+            for step in steps:
+                label, args, cwd = step[:3]
+                extras = step[3] if len(step) > 3 else {}
                 job["log"] += f"--- {label} ---\n"
-                p = subprocess.Popen(args, cwd=cwd, env=ENV, stdout=subprocess.PIPE,
-                                     stderr=subprocess.STDOUT, text=True)
-                for line in p.stdout:
-                    job["log"] += line
-                if p.wait() != 0:
+                try:
+                    if extras.get("before"):
+                        extras["before"]()
+                    p = subprocess.Popen(args, cwd=cwd, env=dict(ENV, **extras.get("env", {})),
+                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                    for line in p.stdout:
+                        job["log"] += line
+                    ok = p.wait() == 0
+                    if ok and extras.get("after"):
+                        extras["after"]()
+                except Exception as e:  # a problem in this step only
+                    job["log"] += f"\nError: {e}\n"
+                    ok = False
+                if not ok:
                     job["log"] += f"\nStopped: '{label}' did not finish.\n"
-                    job["status"] = "failed"
-                    return
-            if after:
+                    failed = True
+                    if extras.get("failed"):
+                        extras["failed"]()
+                    if not keep_going:
+                        break
+            if not failed and after:
                 after()
-            job["status"] = "done"
         except Exception as e:  # show any surprise on the page instead of crashing
             job["log"] += f"\nError: {e}\n"
-            job["status"] = "failed"
+            failed = True
+        finally:
+            if cleanup:
+                try:
+                    cleanup()
+                except Exception as e:
+                    job["log"] += f"\nError while tidying up: {e}\n"
+                    failed = True
+            job["status"] = "failed" if failed else "done"
 
     threading.Thread(target=worker, daemon=True).start()
     return {"message": title + " started."}
@@ -1449,8 +1720,9 @@ SAMPLE_COUNT = 10    # sample trades picked for the mentor in every package
 SAMPLE_PLAN = {
     "ema": [
         (3, "a trade that hit the starting stop (a loss)", lambda t: t["reason"] == "initial stop hit"),
-        (3, "a winner that reached +2R, then hit the trailing stop", lambda t: t["reason"] == "trailing hit"),
-        (2, "a trade stopped at entry after reaching +1R", lambda t: t["reason"] == "breakeven hit"),
+        (2, "a trade that hit the trailing stop", lambda t: t["reason"] == "trailing hit"),
+        (2, "a winner closed at the profit target", lambda t: t["reason"].startswith("profit target")),
+        (1, "a trade stopped at entry after reaching +1R", lambda t: t["reason"] == "breakeven hit"),
         (2, "a trade closed at 2:55 PM", lambda t: t["reason"].startswith("end of day")),
     ],
     "sd": [
@@ -1459,6 +1731,12 @@ SAMPLE_PLAN = {
         (3, "a winner that hit both targets", lambda t: t["r"] >= 1.2),
     ],
 }
+
+
+def best_move(t):
+    """' (best move +1.4R)' from the trade's own record, so each sample says
+    how far price really went in our favor. Empty if not recorded."""
+    return f" (best move {t['mfeR']:+.1f}R)" if t.get("mfeR") is not None else ""
 
 
 def sample_trades(st, res):
@@ -1481,12 +1759,12 @@ def sample_trades(st, res):
     for k, why, test in SAMPLE_PLAN.get(st["key"], []):
         pool = [t for t in rows if t["key"] not in used and test(t)]
         for t in spread(pool, k):
-            picked.append({"key": t["key"], "why": why})
+            picked.append({"key": t["key"], "why": why + best_move(t)})
             used.add(t["key"])
     # Not enough of some kind: fill up with trades spread across the test.
     rest = [t for t in rows if t["key"] not in used]
     for t in spread(rest, SAMPLE_COUNT - len(picked)):
-        picked.append({"key": t["key"], "why": "a trade from another part of the test"})
+        picked.append({"key": t["key"], "why": "a trade from another part of the test" + best_move(t)})
     order = {t["key"]: i for i, t in enumerate(rows)}
     return sorted(picked[:SAMPLE_COUNT], key=lambda p: order[p["key"]])
 
@@ -1887,7 +2165,7 @@ def act_load(body):
     st = get_strategy(body)
     res = results(st)
     return {"strategy": st["key"],
-            "strategies": [{"key": k, "name": v["name"], "detail": v["detail"], "folder": v["folder"]}
+            "strategies": [{"key": k, "name": strategy_name(k), "detail": v["detail"], "folder": v["folder"]}
                            for k, v in STRATEGIES.items()],
             "results": res, "analysis": current_analysis(st, res), "history": history(st), "git": git_info(),
             "settings": read_settings(st), "variations": variations_info(st)}
@@ -1967,6 +2245,7 @@ def act_trade_chart(body):
 
 def act_save_settings(body):
     """Saves the edited settings, then copies them into the active variation."""
+    no_changes_while_running()
     st = get_strategy(body)
     out = save_settings(body.get("changes"), st)
     name = sync_active_variation(st)
@@ -1974,14 +2253,108 @@ def act_save_settings(body):
     return out
 
 
+def check_window(body):
+    """Reads and checks the test dates from the page. Returns
+    {"start": "YYYY-MM-DD" or "", "end": ...}; empty = no limit."""
+    out = {}
+    for key in ("start", "end"):
+        v = str(body.get(key) or "").strip()
+        if v and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+            raise ValueError("Dates must look like 2023-01-31.")
+        out[key] = v
+    if out["start"] and out["end"] and out["start"] > out["end"]:
+        raise ValueError("The start date is after the end date.")
+    return out
+
+
+def window_env(window):
+    """The environment values test_window.py reads."""
+    return {"ZAYA_TEST_START": window["start"], "ZAYA_TEST_END": window["end"]}
+
+
 def act_run_backtest(body):
-    """Runs the strategy's backtest script in the background, then logs it
-    to the run history."""
+    """Runs the strategy's backtest script in the background, only taking
+    trades between the picked dates, then logs it to the run history."""
     st = get_strategy(body)
     note = str(body.get("note", "")).strip()[:300]
+    window = check_window(body)
     return start_job("Backtest (" + st["name"] + ")",
-                     [("Running " + st["script"], [sys.executable, st["script"]], BACKTEST_DIR)],
-                     after=lambda: add_history(note, st))
+                     [("Running " + st["script"], [sys.executable, st["script"]], BACKTEST_DIR,
+                       {"env": window_env(window)})],
+                     after=lambda: add_history(note, st, window))
+
+
+BATCH_MAX = 8      # most runs in one batch
+
+
+def act_all_variations(body):
+    """Every strategy's variations, for the Run several box."""
+    return {"strategies": [{"key": k, "name": strategy_name(k), "active": read_variations(get_strategy({"strategy": k}))["active"],
+                            "variations": list(read_variations(get_strategy({"strategy": k}))["list"])}
+                           for k, v in STRATEGIES.items()]}
+
+
+def act_run_batch(body):
+    """Runs several variations (from one or more strategies) one after
+    another on the SAME test dates, logs each to History, and keeps a
+    checklist the page shows so you can confirm every run worked.
+    Each strategy's active variation is put back at the end."""
+    picks = body.get("runs")
+    if not isinstance(picks, list) or not 1 <= len(picks) <= BATCH_MAX:
+        raise ValueError(f"Pick 1 to {BATCH_MAX} variations to run.")
+    window = check_window(body)
+    batch_name = str(body.get("note", "")).strip()[:120]
+
+    # Check every pick, and that each strategy's settings file matches its
+    # active variation (so switching back at the end loses nothing).
+    original, runs = {}, []
+    for p in picks:
+        st = get_strategy({"strategy": p.get("strategy")})
+        data = read_variations(st)
+        if p.get("variation") not in data["list"]:
+            raise ValueError(f"{st['name']} has no variation called \"{p.get('variation')}\".")
+        if st["key"] not in original:
+            if variation_differences(st, data):
+                raise ValueError(f"{st['name']}: the settings file has changes that are not saved to the variation "
+                                 f"\"{data['active']}\". Open its Settings tab and press Save settings first.")
+            original[st["key"]] = data["active"]
+        runs.append({"strategy": st["key"], "strategyName": st["name"], "variation": p["variation"],
+                     "status": "waiting", "window": window_label({"window": window})})
+
+    steps = []
+    for i, p in enumerate(picks):
+        st = get_strategy({"strategy": p["strategy"]})
+        note = (batch_name + " - " if batch_name else "") + p["variation"]
+
+        def before(i=i, st=st, p=p):
+            runs[i]["status"] = "running"
+            apply_variation(st, p["variation"])
+
+        def after(i=i, st=st, note=note):
+            entry = add_history(note, st, window)
+            # Confirm from the saved trades: how many, first and last trade, all inside the dates.
+            trades = load_trades(st, os.path.join(ARCHIVE_DIR, st["key"], entry["id"]))
+            days = trades["entry_time"].dt.strftime("%Y-%m-%d") if not trades.empty else pd.Series([], dtype=str)
+            inside = all((not window["start"] or d >= window["start"]) and (not window["end"] or d <= window["end"])
+                         for d in days)
+            runs[i].update(status="done", id=entry["id"], trades=int(len(trades)),
+                           first=days.min() if len(days) else "", last=days.max() if len(days) else "",
+                           insideWindow=inside, net=round(float(trades["profit"].sum()), 2) if len(trades) else 0.0)
+
+        def failed(i=i):
+            runs[i]["status"] = "failed"
+
+        steps.append((f"{i + 1}/{len(picks)}: {st['name']} - {p['variation']}",
+                      [sys.executable, st["script"]], BACKTEST_DIR,
+                      {"env": window_env(window), "before": before, "after": after, "failed": failed}))
+
+    def put_back():
+        """Puts each strategy's original active variation back."""
+        for key, name in original.items():
+            apply_variation(get_strategy({"strategy": key}), name)
+
+    return start_job(f"Batch run ({len(picks)} runs)", steps, keep_going=True, cleanup=put_back,
+                     info={"runs": runs, "window": window_label({"window": window})})
 
 
 def act_job_status(body):
@@ -2037,8 +2410,13 @@ ACTIONS = {
     "chooseVariation": act_choose_variation,
     "saveVariationAs": act_save_variation_as,
     "deleteVariation": act_delete_variation,
+    "renameVariation": act_rename_variation,
+    "renameStrategy": act_rename_strategy,
+    "allVariations": act_all_variations,
+    "runBatch": act_run_batch,
     "compareList": act_compare_list,
     "compare": act_compare,
+    "compareTrades": act_compare_trades,
     "makeComparePackage": act_make_compare_package,
     "openPackage": act_open_package,
     "quit": act_quit,

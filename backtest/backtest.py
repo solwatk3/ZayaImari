@@ -19,6 +19,7 @@ from datetime import time
 import pandas as pd
 
 import settings
+from test_window import describe as window_text, in_window
 from strategy import Candle, SupplyDemandStrategy
 
 # Always use the "results" folder next to this file, no matter where the bot is run from.
@@ -211,7 +212,8 @@ def run_backtest(symbol, table):
         # A. Fill a signal from the previous candle at this candle's open.
         #    Signals never carry over into a new day.
         if pending_signal is not None:
-            if position is None and candle.time.date() == pending_signal.signal_time.date():
+            if (position is None and candle.time.date() == pending_signal.signal_time.date()
+                    and in_window(candle.time)):
                 position = open_position(pending_signal, candle, equity)
             pending_signal = None
 
@@ -230,7 +232,8 @@ def run_backtest(symbol, table):
 
         # C. Let the strategy see the finished candle.
         signal = strategy.on_candle(candle)
-        if signal is not None and position is None:
+        # Signals outside the test window are ignored (the strategy still saw the candle).
+        if signal is not None and position is None and in_window(candle.time):
             if signal.entry_price is None:
                 # Conservative entry: fill at the next candle's open (step A).
                 pending_signal = signal
@@ -305,6 +308,7 @@ def main():
 
     os.makedirs(RESULTS_FOLDER, exist_ok=True)
     print("Running backtest...")
+    print(f"Trades taken from {window_text()}")
 
     for symbol in settings.SYMBOLS:
         table = load_candles(symbol)

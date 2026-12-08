@@ -269,8 +269,8 @@
   .cmp-pick label { display: flex; gap: 10px; align-items: baseline; padding: 6px 18px; border-bottom: 1px solid var(--line); cursor: pointer; }
   .cmp-pick label.off { color: var(--muted); cursor: default; }
   .cmp-table td, .cmp-table th { text-align: right; white-space: nowrap; }
-  .cmp-table td:first-child, .cmp-table th:first-child { text-align: left; }
-  .cmp-table th { vertical-align: bottom; font-weight: normal; }
+  .cmp-table td:first-child, .cmp-table th:first-child { text-align: left; width: 1%; }   /* labels only as wide as their text */
+  .cmp-table th { vertical-align: bottom; font-weight: normal; white-space: normal; min-width: 120px; max-width: 200px; }
   .cmp-table td.best { color: var(--green); font-weight: 700; }
 
   /* ---------- Job progress (backtest run, GitHub save) ---------- */
@@ -284,6 +284,10 @@
   .spin { width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--gold); border-radius: 50%; animation: spin .8s linear infinite; display: none; }
   .job.running .spin { display: inline-block; }
   @keyframes spin { to { transform: rotate(360deg); } }
+  .batch-pick label { display: flex; gap: 8px; align-items: center; padding: 4px 0; font-weight: normal; }
+  .batch-list td, .batch-list th { padding: 6px 10px; }
+  .job-ok { color: var(--green); font-weight: 700; }
+  .job-bad { color: var(--red); font-weight: 700; }
   .job pre { max-height: 300px; overflow: auto; background: var(--dark); color: #DDD; padding: 10px 12px; border-radius: 8px; font-size: 12px; margin: 0; white-space: pre-wrap; }
 
   /* ---------- Pop-up box ---------- */
@@ -308,6 +312,7 @@
   <div class="sub-head" id="subHead"></div>
   <div class="spacer"></div>
   <button class="primary" id="runBtn" onclick="openRun()">&#9654; Run backtest</button>
+  <button id="batchBtn" onclick="openBatch()" title="Run several variations on the same dates">&#9654;&#9654; Run several</button>
   <button onclick="openSave()">Save to GitHub</button>
   <button onclick="refreshClick()">Refresh</button>
   <button onclick="quitDashboard()">Quit</button>
@@ -335,6 +340,7 @@
   <div class="job" id="jobBox" style="display:none">
     <div class="job-head"><b id="jobTitle"></b><span class="spacer"></span><button class="small" id="jobClose" onclick="closeJob()">Close</button></div>
     <div class="job-progress"><span class="spin"></span><span id="jobProgress"></span></div>
+    <div id="jobRuns"></div>
     <pre id="jobLog"></pre>
   </div>
 
@@ -375,6 +381,7 @@
     <div class="var-bar">
       <label for="varPick"><b>Variation</b></label>
       <select id="varPick" onchange="chooseVariation(this.value)"></select>
+      <button onclick="renameVariation()">Rename</button>
       <button onclick="saveVariationAs()">Save as new variation</button>
       <button class="danger" onclick="deleteVariation()">Delete a variation</button>
       <button onclick="showTab('compare')">Compare runs</button>
@@ -495,7 +502,8 @@
         var on = x.key === D.strategy;
         return '<button role="menuitemradio" aria-checked="' + on + '" class="' + (on ? 'on' : '') + '" onclick="pickStrategy(\'' + x.key + '\')">' +
           esc(x.name) + '<span class="d">' + esc(x.detail) + '</span></button>';
-      }).join('') + '</div>';
+      }).join('') +
+      '<button role="menuitem" onclick="closeStrategyMenu(); renameStrategy()">&#9998; Rename this strategy</button></div>';
     document.getElementById('settingsFile').textContent = D.strategy === 'ema' ? 'backtest/ema_settings.py' : 'backtest/settings.py';
   }
 
@@ -875,7 +883,8 @@
   // Every trade sorted into a plain-English group by how it ended.
   // Plain words for the EMA test's exit reasons.
   var EMA_ENDINGS = [
-    { key: 'trailing hit', name: 'Win: trailing stop (after +2R)', color: WON },
+    { key: 'trailing hit', name: 'Trailing stop', color: WON },
+    { key: 'profit target', name: 'Win: profit target', color: WON, startsWith: true },
     { key: 'locked +1R hit', name: 'Win: locked +1R', color: WON },
     { key: 'breakeven hit', name: 'Even: stop at entry', color: EVEN },
     { key: 'end of day (2:55 PM close)', name: 'Closed at 2:55 PM', color: '#6B6B6B' },
@@ -885,7 +894,7 @@
 
   function drawDistChart() {
     var groups = D.strategy === 'ema' ? EMA_ENDINGS.map(function (e) {
-      return { name: e.name, color: e.color, test: function (t) { return t.reason === e.key; } };
+      return { name: e.name, color: e.color, test: function (t) { return e.startsWith ? t.reason.indexOf(e.key) === 0 : t.reason === e.key; } };
     }) : [
       { name: 'Big win: hit both targets', color: WON, test: function (t) { return t.r >= 1.2; } },
       { name: 'Small win: hit first target', color: WON, test: function (t) { return t.r > 0.05 && t.hitT1; } },
@@ -1031,14 +1040,17 @@
   var LINE_COLORS = { ema_fast: '#A8841A', ema_mid: '#4A4E8C', ema_slow: '#6B6B6B', vwap: '#B5527A' };
   var LINE_NAMES = { ema_fast: '9 EMA', ema_mid: '21 EMA', ema_slow: '50 EMA', vwap: 'VWAP' };
 
-  function drawTradeChart(t, candles, lines) {
-    var isEma = D.strategy === 'ema';
+  // strat (optional): the trade's strategy, when it is not the one on screen (comparison packages).
+  // span (optional): {entry, exit} clock times shared by every run's chart of the same trade,
+  // so they all show the same stretch of the day (comparison packages).
+  function drawTradeChart(t, candles, lines, strat, span) {
+    var isEma = (strat || D.strategy) === 'ema';
     lines = lines || {};
     // EMA test: 1-minute candles, so show 90 minutes before entry to 30 after exit.
     if (isEma) {
       var times = candles.map(function (c) { return c[0]; });
-      var from = Math.max(0, times.indexOf(t.entry.slice(11)) - 90);
-      var exitAt = times.indexOf(t.exit);
+      var from = Math.max(0, times.indexOf(span ? span.entry : t.entry.slice(11)) - 90);
+      var exitAt = times.indexOf(span ? span.exit : t.exit);
       var to = exitAt < 0 ? candles.length : Math.min(candles.length, exitAt + 31);
       candles = candles.slice(from, to);
       Object.keys(lines).forEach(function (k) { lines[k] = lines[k].slice(from, to); });
@@ -1486,6 +1498,39 @@
     };
   }
 
+  // Renames the variation picked in the menu. Past runs in History follow the new name.
+  function renameVariation() {
+    var old = D.variations.active;
+    openDialog('<h3>Rename this variation</h3>' +
+      '<label>New name for "' + esc(old) + '"</label><input type="text" id="varNewName" maxlength="40" value="' + esc(old) + '">' +
+      '<p class="sub">Past runs in History, Compare and the run list switch to the new name. Packages you already made keep the old one.</p>' +
+      '<div class="buttons"><button onclick="closeDialog()">Cancel</button><button class="primary" id="varRenOk">Rename</button></div>');
+    document.getElementById('varNewName').select();
+    document.getElementById('varRenOk').onclick = function () {
+      var name = document.getElementById('varNewName').value;
+      closeDialog();
+      api('renameVariation', { old: old, name: name }).then(function (d) { showMsg('ok', d.message); load(); })
+        .catch(function (e) { showMsg('err', e.message); });
+    };
+  }
+
+  // Renames the strategy on screen. Only the name shown changes.
+  function renameStrategy() {
+    var me = D.strategies.filter(function (x) { return x.key === D.strategy; })[0];
+    openDialog('<h3>Rename this strategy</h3>' +
+      '<label>New name for "' + esc(me.name) + '"</label><input type="text" id="stratNewName" maxlength="40" value="' + esc(me.name) + '">' +
+      '<p class="sub">Only the name shown in the dashboard and in new packages changes. Its code, settings file and ' +
+      'package folder (mentor-packages/' + esc(me.folder) + '/) stay the same.</p>' +
+      '<div class="buttons"><button onclick="closeDialog()">Cancel</button><button class="primary" id="stratRenOk">Rename</button></div>');
+    document.getElementById('stratNewName').select();
+    document.getElementById('stratRenOk').onclick = function () {
+      var name = document.getElementById('stratNewName').value;
+      closeDialog();
+      api('renameStrategy', { name: name }).then(function (d) { showMsg('ok', d.message); load(); })
+        .catch(function (e) { showMsg('err', e.message); });
+    };
+  }
+
   // Deletes one variation (not the active one), after an "are you sure".
   function deleteVariation() {
     var others = D.variations.names.filter(function (n) { return n !== D.variations.active; });
@@ -1528,7 +1573,7 @@
           '<input type="checkbox" data-i="' + i + '" onchange="comparePick(this)"' + (r.canCompare ? '' : ' disabled') + (cmpPick[key] ? ' checked' : '') + '>' +
           '<span class="mono">' + esc(r.when) + '</span> <b>' + esc(r.strategyName) + '</b>' +
           (r.variation ? ' <span class="var-tag">' + esc(r.variation) + '</span>' : '') +
-          ' <span class="sub">' + esc(r.note || '') + '</span></label>';
+          ' <span class="sub">' + esc(r.note || '') + ' &middot; dates: ' + esc(r.window) + '</span></label>';
       }).join('') + '</div></div>';
       document.getElementById('compareBody').innerHTML = html;
       updateCompareButton();
@@ -1591,6 +1636,10 @@
     };
     var html = '<div class="card"><h2>Side by side <span class="count">best value in each row in green</span>' +
       '<span class="spacer"></span><button class="primary" onclick="packageComparison()">&#128230; Package this comparison</button></h2>';
+    if (!d.sameWindow) {
+      html += '<div class="warnbox" style="margin:12px 18px"><b>These runs used different test dates</b>, so this is not an exact comparison. ' +
+        'Use Run several to run them again on the same dates.</div>';
+    }
     if (d.mixedStrategies) {
       html += '<div class="warnbox" style="margin:12px 18px">These runs are from <b>different strategies</b> that trade different position sizes ' +
         '(QQQ/SPY shares vs MNQ contracts), so dollar rows are not apples to apples and are not highlighted. ' +
@@ -1599,7 +1648,8 @@
     html += '<div class="scroll"><table class="cmp-table"><thead><tr><th></th>' + cols.map(function (c) {
       return '<th><b>' + esc(c.strategyName) + '</b> &middot; ' + esc(c.symbol) + '<br>' +
         (c.variation ? '<span class="var-tag">' + esc(c.variation) + '</span><br>' : '') +
-        '<span class="sub">' + esc(c.when) + (c.note ? '<br>' + esc(c.note) : '') + '</span></th>';
+        // The run's note is left out here (it is in the run list above and can be long).
+        '<span class="sub">Dates: ' + esc(c.window) + '<br>Run ' + esc(c.when) + '</span></th>';
     }).join('') + '</tr></thead><tbody>';
     CMP_ROWS.forEach(function (row) {
       var vals = cols.map(function (c) { return c.stats[row[1]]; });
@@ -1615,7 +1665,7 @@
         return '<td' + (best != null && v === best ? ' class="best"' : '') + '>' + show(v, row[2]) + '</td>';
       }).join('') + '</tr>';
     });
-    html += '<tr><td>Period</td>' + cols.map(function (c) { return '<td class="mono">' + esc(c.stats.first) + ' to ' + esc(c.stats.last) + '</td>'; }).join('') + '</tr>';
+    html += '<tr><td>Period</td>' + cols.map(function (c) { return '<td class="mono">' + esc(c.stats.first) + '<br>to ' + esc(c.stats.last) + '</td>'; }).join('') + '</tr>';
     html += '<tr><td style="vertical-align:top">How trades ended</td>' + cols.map(function (c) {
       var e = c.stats.endings, keys = Object.keys(e);
       return '<td style="font-size:12px;vertical-align:top">' + (keys.length ? keys.map(function (k) { return esc(k) + ': ' + e[k]; }).join('<br>') : '<span class="sub">-</span>') + '</td>';
@@ -1640,6 +1690,8 @@
     document.getElementById('compareResult').innerHTML = html + '</div>';
     cmpLast = d;
     drawCompareChart(d);
+    // Jump to the side-by-side table (the run list above it can be long).
+    document.getElementById('compareResult').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   // One line per compared column. Colors repeat dashed after the 4th line.
@@ -1678,7 +1730,7 @@
     if (!cmpLast) return;
     var suggest = cmpLast.columns.map(function (c) { return c.label; }).join(' vs ').slice(0, 60);
     openDialog('<h3>Package this comparison</h3>' +
-      '<p>Makes a PDF (summary, side-by-side table, profit-over-time chart, settings that differ), the data as CSV files, ' +
+      '<p>Makes a PDF (summary, side-by-side table, profit-over-time chart, up to 6 trade charts on the same dates in every run, settings that differ), the data as CSV files, ' +
       'and one .zip to send, in <b>mentor-packages/Comparisons/</b>.</p>' +
       '<label>Package name</label><input type="text" id="cmpPkgName" maxlength="60" value="' + esc(suggest) + '">' +
       '<div class="sub" style="margin-top:4px">Suggested name. Keep it or type over it. Today\'s date is added to the front.</div>' +
@@ -1687,13 +1739,44 @@
     document.getElementById('cmpPkgGo').onclick = function () {
       var name = document.getElementById('cmpPkgName').value;
       var chart = cmpChart ? cmpChart.toBase64Image('image/png', 1) : null;
-      openDialog('<h3>Making the package...</h3><p>This takes a few seconds.</p>');
-      api('makeComparePackage', { runs: cmpLastPicks, name: name, chart: chart }).then(function (d) {
+      var fail = function (e) { closeDialog(); showMsg('err', e.message); };
+      openDialog('<h3>Making the package...</h3><p>Picking trades on the same dates in every run...</p>');
+      // 1. The server picks the same-date trades; draw each run's chart of each one.
+      api('compareTrades', { runs: cmpLastPicks }).then(function (picked) {
+        var jobs = [];
+        picked.groups.forEach(function (g, gi) {
+          // Same span for every chart in this group: earliest entry to latest exit.
+          var span = { entry: g.trades.map(function (x) { return x.entry; }).sort()[0],
+                       exit: g.trades.map(function (x) { return x.exit; }).sort().pop() };
+          g.trades.forEach(function (tr, ri) { jobs.push({ group: gi, run: ri, tr: tr, span: span }); });
+        });
+        var images = [], i = 0;
+        function next() {
+          if (i >= jobs.length) { send(images); return; }
+          var j = jobs[i];
+          api('tradeChart', { strategy: j.tr.strategy, run: j.tr.run, key: j.tr.key }).then(function (d) {
+            drawTradeChart(d.trade, d.candles, d.lines, j.tr.strategy, j.span);
+            var note = document.createElement('p');
+            note.className = 'warnbox'; note.style.margin = '0 0 10px';
+            note.textContent = 'Making the package: same-date chart ' + (i + 1) + ' of ' + jobs.length + ' (' + picked.kind + ')...';
+            document.getElementById('dlgBody').prepend(note);
+            images.push({ group: j.group, run: j.run, image: tradeChart.toBase64Image('image/png', 1) });
+            i++;
+            next();
+          }).catch(fail);
+        }
+        next();
+      }).catch(fail);
+      // 2. Send everything; the server writes the PDF and the zip.
+      function send(images) {
+      openDialog('<h3>Making the package...</h3><p>Writing the PDF and the zip...</p>');
+      api('makeComparePackage', { runs: cmpLastPicks, name: name, chart: chart, tradeCharts: images }).then(function (d) {
         openDialog('<h3>Comparison package ready</h3><p>' + esc(d.message) + '</p>' +
           '<div class="buttons"><button onclick="closeDialog()">Close</button>' +
           '<button onclick="openPackage(\'zip\')">Show in Finder</button>' +
           '<button class="primary" onclick="openPackage(\'pdf\')">Open PDF</button></div>');
-      }).catch(function (e) { closeDialog(); showMsg('err', e.message); });
+      }).catch(fail);
+      }
     };
   }
 
@@ -1739,7 +1822,8 @@
       var tick = '<td><input type="checkbox" class="hcmp" data-id="' + esc(r.id) + '" onchange="historyPickChanged(this)"' +
         (r.canPackage ? '' : ' disabled title="This run is from before runs were saved, so its trades are gone."') +
         ' aria-label="Pick this run to compare"></td>';
-      html += '<tr>' + tick + '<td class="mono" style="white-space:nowrap">' + esc(r.when) + '</td><td>' + (r.variation ? '<div class="var-tag">' + esc(r.variation) + '</div><br>' : '') +
+      html += '<tr>' + tick + '<td class="mono" style="white-space:nowrap">' + esc(r.when) +
+        '<div class="sub" style="font-size:12px">Dates: ' + esc(windowText(r.window)) + '</div>' + '</td><td>' + (r.variation ? '<div class="var-tag">' + esc(r.variation) + '</div><br>' : '') +
         (esc(r.note) || '<span class="sub">-</span>') + '</td><td>' + changed + '</td><td style="font-size:13px">' + res + write + pkgs + '</td>' + actions + '</tr>';
     });
     document.getElementById('historyBody').innerHTML = html + '</tbody></table></div></div>';
@@ -1802,8 +1886,8 @@
     var warn = D.history.tweaksThisWeek >= D.history.warnAt ? '<div class="warnbox" style="margin:0 0 12px">' +
       '<b>' + D.history.tweaksThisWeek + ' setting changes this week.</b> Make sure this run is testing an idea, not chasing a better number.</div>' : '';
     openDialog('<h3>Run the backtest</h3>' + warn +
-      '<p>Replays ' + esc(settingValue('START_DATE')) + ' to ' + esc(settingValue('END_DATE') || 'yesterday') +
-      ' for ' + esc((settingValue('SYMBOLS') || []).join(' and ')) + '. It can take a few minutes, and it downloads new candles from Alpaca if needed.</p>' +
+      '<p>Runs ' + esc((settingValue('SYMBOLS') || []).join(' and ')) + '. It can take a few minutes, and it downloads new candles from Alpaca if needed.</p>' +
+      windowFieldsHtml() +
       '<label>Why are you running this? (optional, saved in History)</label>' +
       '<input type="text" id="runNote" maxlength="200" value="' + esc(suggestRunName()) + '" placeholder="e.g. testing first hour only, per mentor">' +
       '<div class="sub" style="margin-top:4px">Suggested name. Keep it or type over it.</div>' +
@@ -1811,9 +1895,149 @@
     document.getElementById('runNote').select();   // typing replaces the suggestion
     document.getElementById('runOk').onclick = function () {
       var note = document.getElementById('runNote').value;
+      var w = readWindow();
       closeDialog();
-      api('runBacktest', { note: note }).then(startPolling).catch(function (e) { showMsg('err', e.message); });
+      api('runBacktest', { note: note, start: w.start, end: w.end }).then(startPolling).catch(function (e) { showMsg('err', e.message); });
     };
+  }
+
+  // ---------- Run several (batch run) ----------
+
+  // Lists every variation of every strategy with a checkbox, plus one set of dates.
+  function openBatch() {
+    if (Object.keys(edits).length) {
+      showTab('settings');
+      showMsg('info', 'You have settings changes that are not saved. Save or undo them first, then run.');
+      return;
+    }
+    api('allVariations').then(function (d) {
+      var html = '<h3>Run several on the same dates</h3>' +
+        '<p>Each ticked variation runs one after another with its own settings, all on the same test dates. ' +
+        'Every run is saved to History. Your active variations are put back at the end.</p>' +
+        '<div class="batch-pick">' + d.strategies.map(function (s) {
+          return '<div style="margin-bottom:8px"><b>' + esc(s.name) + '</b>' + s.variations.map(function (v) {
+            return '<label><input type="checkbox" class="bpick" data-strategy="' + esc(s.key) + '" data-variation="' + esc(v) + '"> ' + esc(v) +
+              (v === s.active ? ' <span class="sub">(active now)</span>' : '') + '</label>';
+          }).join('') + '</div>';
+        }).join('') + '</div>' +
+        windowFieldsHtml() +
+        '<label>Name for this batch (optional, added to each run in History)</label>' +
+        '<input type="text" id="batchNote" maxlength="120" placeholder="Tick variations above for a suggested name">' +
+        '<div class="sub" style="margin-top:4px">Suggested from what you tick and the dates. Type your own to replace it.</div>' +
+        '<div class="buttons"><button onclick="closeDialog()">Cancel</button><button class="primary" id="batchOk">Run them</button></div>';
+      openDialog(html, true);
+      // Keep the suggested name up to date until you type your own.
+      var noteBox = document.getElementById('batchNote'), typed = false;
+      var refresh = function () { if (!typed) noteBox.value = suggestBatchName(d.strategies); };
+      noteBox.addEventListener('input', function () { typed = noteBox.value.trim() !== ''; if (!typed) refresh(); });
+      document.querySelectorAll('#dlgBody input.bpick, #winStart, #winEnd').forEach(function (el) {
+        el.addEventListener('change', refresh);
+      });
+      refresh();
+      document.getElementById('batchOk').onclick = function () {
+        var runs = [];
+        document.querySelectorAll('#dlgBody input.bpick:checked').forEach(function (b) {
+          runs.push({ strategy: b.dataset.strategy, variation: b.dataset.variation });
+        });
+        if (!runs.length) { showMsg('info', 'Tick at least one variation.'); return; }
+        var w = readWindow(), note = document.getElementById('batchNote').value;
+        closeDialog();
+        api('runBatch', { runs: runs, start: w.start, end: w.end, note: note }).then(startPolling)
+          .catch(function (e) { showMsg('err', e.message); });
+      };
+    }).catch(function (e) { showMsg('err', e.message); });
+  }
+
+  // Suggested batch name from the ticked variations and the dates, for example
+  // "EMA Cross: Mentor V1 (5-min) vs Exit test (2024-01-01 to 2024-12-31)".
+  function suggestBatchName(strategies) {
+    var ticked = [];
+    document.querySelectorAll('#dlgBody input.bpick:checked').forEach(function (b) {
+      ticked.push({ strategy: b.dataset.strategy, variation: b.dataset.variation });
+    });
+    if (!ticked.length) return '';
+    var keys = ticked.map(function (x) { return x.strategy; }).filter(function (k, i, a) { return a.indexOf(k) === i; });
+    var who = keys.length === 1 ? strategies.filter(function (s) { return s.key === keys[0]; })[0].name + ': ' : '';
+    var what = ticked.length === 1 ? ticked[0].variation
+      : ticked.length === 2 ? ticked[0].variation + ' vs ' + ticked[1].variation
+      : ticked.length + ' variations';
+    var dates = ' (' + windowText({ start: document.getElementById('winStart').value, end: document.getElementById('winEnd').value }) + ')';
+    var name = who + what + dates;
+    // Too long (two long names): fall back to a count.
+    if (name.length > 120) name = who + ticked.length + ' variations' + dates;
+    return name;
+  }
+
+  // The batch checklist in the progress box: one line per run, then a
+  // summary that confirms every run worked and used the same dates.
+  function batchChecklistHtml(j) {
+    if (!j.runs) return '';
+    var icon = { waiting: '&#9675;', running: '&#9654;', done: '<span class="job-ok">&#10003;</span>', failed: '<span class="job-bad">&#10007;</span>' };
+    var html = '<table class="batch-list" style="margin:8px 0"><thead><tr><th></th><th>Run</th><th>Trades</th><th>First to last trade</th><th>Inside the dates?</th><th>Net after costs</th></tr></thead><tbody>' +
+      j.runs.map(function (r) {
+        return '<tr><td>' + icon[r.status] + '</td><td><b>' + esc(r.strategyName) + '</b> &middot; ' + esc(r.variation) + '</td>' +
+          '<td>' + (r.status === 'done' ? r.trades.toLocaleString('en-US') : '<span class="sub">' + esc(r.status) + '</span>') + '</td>' +
+          '<td class="mono">' + (r.first ? esc(r.first) + ' to ' + esc(r.last) : '') + '</td>' +
+          '<td>' + (r.status === 'done' ? (r.insideWindow ? '<span class="job-ok">Yes</span>' : '<span class="job-bad">No</span>') : '') + '</td>' +
+          '<td>' + (r.status === 'done' ? money(r.net) : '') + '</td></tr>';
+      }).join('') + '</tbody></table>';
+    if (j.status === 'running') return html + '<div class="sub">Test dates for every run: ' + esc(j.window) + '</div>';
+    var done = j.runs.filter(function (r) { return r.status === 'done'; });
+    var allOk = done.length === j.runs.length && done.every(function (r) { return r.insideWindow; });
+    html += allOk
+      ? '<div class="job-ok" style="margin:6px 0">All ' + done.length + ' runs finished and used the same test dates (' + esc(j.window) + '). Safe to compare.</div>'
+      : '<div class="job-bad" style="margin:6px 0">' + (j.runs.length - done.length) + ' run(s) did not finish' +
+        (done.some(function (r) { return !r.insideWindow; }) ? ', and some trades fell outside the dates' : '') + '. See the log below.</div>';
+    if (done.length >= 2) {
+      html += '<button class="primary" onclick="compareBatch()">Compare these' + (done.length > cmpMax ? ' (first ' + cmpMax + ')' : '') + '</button>';
+    }
+    return html;
+  }
+
+  // Opens Compare with the finished batch runs ticked and compared.
+  var lastBatchRuns = [];
+  function compareBatch() {
+    cmpPick = {};
+    lastBatchRuns.filter(function (r) { return r.status === 'done'; }).slice(0, cmpMax).forEach(function (r) {
+      cmpPick[r.strategy + '|' + r.id] = { strategy: r.strategy, id: r.id };
+    });
+    closeJob();                 // the progress box sits above every tab, so it hid the comparison
+    showTab('compare');
+    runCompare();
+  }
+
+  // ---------- Test dates (shared by Run backtest and Run several) ----------
+
+  // The last dates you used, remembered in this browser so you do not retype them.
+  function lastWindow() {
+    try {
+      var w = JSON.parse(localStorage.getItem('zayaWindow') || 'null');
+      if (w) return w;
+    } catch (e) { /* nothing saved, use the defaults */ }
+    return { start: settingValue('START_DATE') || '', end: '' };
+  }
+
+  // Start and end date boxes, filled with the last dates used.
+  function windowFieldsHtml() {
+    var w = lastWindow();
+    return '<div style="display:flex;gap:12px;margin:8px 0 12px">' +
+      '<div style="flex:1"><label>Take trades from</label><input type="date" id="winStart" value="' + esc(w.start) + '"></div>' +
+      '<div style="flex:1"><label>Up to and including</label><input type="date" id="winEnd" value="' + esc(w.end) + '"></div></div>' +
+      '<div class="sub" style="margin:-6px 0 12px">Leave the end empty for the latest data. All price data is still loaded, ' +
+      'so the EMAs and VWAP are the same whichever dates you pick; only the trades are limited to these dates.</div>';
+  }
+
+  // Reads the date boxes and remembers them for next time.
+  function readWindow() {
+    var w = { start: document.getElementById('winStart').value, end: document.getElementById('winEnd').value };
+    try { localStorage.setItem('zayaWindow', JSON.stringify(w)); } catch (e) { /* not remembered, that is fine */ }
+    return w;
+  }
+
+  // A run's test dates in words (runs from before dates could be picked used all data).
+  function windowText(w) {
+    if (!w || (!w.start && !w.end)) return 'all data';
+    return (w.start || 'start of data') + ' to ' + (w.end || 'latest data');
   }
 
   // Suggests a run name: the active variation, plus the settings that
@@ -1872,7 +2096,7 @@
   // ---------- Job progress ----------
 
   function startPolling() {
-    document.getElementById('runBtn').disabled = true;
+    document.getElementById('runBtn').disabled = document.getElementById('batchBtn').disabled = true;
     clearTimeout(jobTimer);
     pollJob();
   }
@@ -1883,7 +2107,7 @@
       if (!j) return;
       showJob(j);
       if (j.status === 'running') { jobTimer = setTimeout(pollJob, 1000); return; }
-      document.getElementById('runBtn').disabled = false;
+      document.getElementById('runBtn').disabled = document.getElementById('batchBtn').disabled = false;
       load().then(function () {
         if (j.status === 'done') {
           showMsg('ok', j.title + ' finished.');
@@ -1892,7 +2116,7 @@
           showMsg('err', j.title + ' did not finish. See the log below.');
         }
       });
-    }).catch(function (e) { document.getElementById('runBtn').disabled = false; showMsg('err', e.message); });
+    }).catch(function (e) { document.getElementById('runBtn').disabled = document.getElementById('batchBtn').disabled = false; showMsg('err', e.message); });
   }
 
   function showJob(j) {
@@ -1902,6 +2126,8 @@
     document.getElementById('jobTitle').textContent = j.title;
     document.getElementById('jobProgress').textContent =
       j.status === 'running' ? 'Working...' : j.status === 'done' ? 'Done' : 'Stopped with a problem';
+    if (j.runs) lastBatchRuns = j.runs;
+    document.getElementById('jobRuns').innerHTML = batchChecklistHtml(j);
     var log = document.getElementById('jobLog');
     var atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
     log.textContent = j.log;

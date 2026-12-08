@@ -13,14 +13,21 @@ _Last updated: 2026-12-07_
 - [x] Tidied folders: placeholders grouped in `bot/`, progress and log moved to `docs/`, VS Code hides clutter
 - [x] All changes committed and pushed to GitHub (2026-11-29)
 - [x] Built the Zaya dashboard (`dashboard/`): results + charts, trades with mentor stars, settings form, run backtest, run history, save to GitHub (2026-12-07)
+- [x] Trade candle charts (click a trade) and simpler Results charts; `backtest.py` saves zones and targets per trade (2026-12-07)
+- [x] EMA Cross Version 1 built from the mentor's written rules (`ema_settings.py`, `ema_strategy.py`, `ema_backtest.py`), QQQ 1-min scaled to MNQ; first real run done on the Mac (2026-12-07)
+- [x] Dashboard strategy picker, EMA trade chart (EMAs, VWAP, swing, moving stop) (2026-12-07)
+- [x] "What the results say" written analysis after every run: verdict banner, top 3 takeaways, all findings, saved in History (2026-12-07)
+- [x] Mentor packages: named, dated, per-strategy folders; matching PDF + zip + images + CSVs; starred trades + 10 sample trades (fpdf2 added) (2026-12-07)
+- [x] History tab: package or delete any run; each run's trades saved in `dashboard/run-archive/` (2026-12-07)
+- [x] Dashboard polish: collapsible Results and Settings boxes, Cmd+Enter shortcut, accessible tab bar (2026-12-07)
+- [x] First EMA Cross mentor packages made (2026-12-07)
 
 ## 🔄 In Progress
-- [ ] EMA Cross Version 1: built and tested on stand-in data; needs its first real run on the Mac (downloads 1-minute QQQ data the first time)
+- [ ] Commit today's work: first fix the stray "BBB" in Supply & Demand SYMBOLS (`backtest/settings.py`), then commit and push
 
 ## ⏭️ Next
-- [ ] Run EMA Cross from the dashboard, review results with mentor, pick a daily loss limit and max stop distance
+- [ ] Apply the mentor's adjustments to the EMA Cross strategy (she is sending them next session); re-run and compare in History
+- [ ] Pick a daily loss limit and max stop distance (MAX_STOP_POINTS) with the mentor, using the stop-distance and daily results from the EMA package
 - [ ] Get real MNQ 1-minute data (Databento or AMP/NinjaTrader export) and re-run EMA Cross
-- [ ] Pull 5-10 sample trades (winners and losers) and check them on TradingView with mentor: does the bot see the same setups she would?
-- [ ] Based on that review, fix how the bot reads zones / break of structure if needed
-- [ ] Then a few targeted tests (for example: first hour only, trade with the bigger trend only)
+- [ ] Supply & Demand: review sample trades with mentor on TradingView; fix how the bot reads zones / break of structure if needed (note: no trades ever start at 8-9 AM)
 - [ ] Later: build the live paper-trading bot (`broker/`, `data_feed/`, `risk/`)

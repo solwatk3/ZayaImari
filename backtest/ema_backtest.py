@@ -25,6 +25,7 @@ import os
 import pandas as pd
 
 import ema_settings as s
+from test_window import describe as window_text, in_window
 from ema_strategy import add_indicators, to_mnq_prices
 
 # Always use the "results" folder next to this file.
@@ -254,7 +255,7 @@ def run_backtest(symbol, table):
 
         # A. Fill a signal from the previous candle at this candle's open.
         if pending is not None:
-            if (position is None and candle.day == pending.day
+            if (position is None and candle.day == pending.day and in_window(candle.day)
                     and s.ENTRY_WINDOW_START <= candle.clock <= s.ENTRY_WINDOW_END):
                 position, why = open_trade(pending, candle)
                 if why:
@@ -294,7 +295,8 @@ def run_backtest(symbol, table):
                 pending = candle
 
     trades = pd.DataFrame(trades)
-    days = pd.DataFrame([{"date": d, "net_profit": round(v, 2)} for d, v in daily.items()])
+    # Only days inside the test window (see test_window.py).
+    days = pd.DataFrame([{"date": d, "net_profit": round(v, 2)} for d, v in daily.items() if in_window(d)])
     if not trades.empty:
         counts = trades.groupby(trades["entry_time"].dt.strftime("%Y-%m-%d")).size()
         days["trades"] = days["date"].map(counts).fillna(0).astype(int)
@@ -349,6 +351,7 @@ def main():
 
     os.makedirs(RESULTS_FOLDER, exist_ok=True)
     print("Running EMA crossing backtest (1-minute candles)...")
+    print(f"Trades taken from {window_text()}")
     if s.QQQ_TO_MNQ:
         print(f"Note: QQQ prices x {s.QQQ_TO_MNQ} stand in for MNQ until real MNQ data is added.")
 

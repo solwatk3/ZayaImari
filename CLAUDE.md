@@ -28,6 +28,12 @@ A Python trading bot that finds and trades a 5-minute supply-and-demand day trad
   - `run-history.jsonl` - every backtest run from the dashboard, with settings used, what changed and the written analysis (overfitting guard)
   - `run-archive/<strategy>/<run id>/` (gitignored) - each run's trade files, so History can package or delete any run; last 50 per strategy kept
   - `packages.json` (gitignored) - every mentor package made and which run it came from
+  - `variations-sd.json` / `variations-ema.json` - named sets of settings (variations) per strategy, picked from the Variation menu on the Settings tab. Saving settings also updates the active variation. Variations change settings only; new rules need code
+  - Rename (next to the Variation menu) renames a variation and its past runs in History. Rename this strategy (Strategy menu) saves a display name in `strategy-names.json`; code, settings files and the mentor-packages folder keep their original names
+  - Compare tab - puts 2 to 4 saved runs (any strategy or variation) side by side, using `run-archive/`. Runs can also be ticked on the History tab (Compare selected)
+  - Run backtest box has test dates (Take trades from / Up to). All data is still loaded so indicators match; only trades are limited to the dates (`backtest/test_window.py`, set by the dashboard with ZAYA_TEST_START / ZAYA_TEST_END)
+  - Run several button runs several variations (any strategy) one after another on the same dates, shows a checklist confirming each run and its dates, then Compare these. Active variations are put back at the end
+  - Package this comparison button writes `mentor-packages/Comparisons/<date> <name>/`: PDF (summary with test dates, side-by-side table, profit-over-time chart, up to 6 same-date trade charts with every run side by side on the same time span, settings that differ), data/ CSVs, and a .zip
   - `stars.json` / `stars-ema.json` - trades starred for mentor review; export goes to `docs/mentor-review.md` / `docs/mentor-review-ema.md`
   - Make mentor package button writes `mentor-packages/<strategy folder>/<date> <name>/` (gitignored): <date> <name>.pdf (fpdf2), images/, data/, and <date> <name>.zip, all in the same folder
 - `bot/` - empty placeholder folders for the live bot (`broker`, `data_feed`, `risk`, `strategies`, `bot_logging`, `tests`)
