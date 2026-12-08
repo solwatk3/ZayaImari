@@ -123,6 +123,24 @@ def check_stop(trade, candle):
     return None
 
 
+def check_target(trade, candle):
+    """
+    If TAKE_PROFIT_AT_R is on, did this candle reach the profit target?
+    Returns the raw exit price (the target, or the open if price jumped
+    past it), otherwise None. Called only when the stop was NOT hit, so a
+    candle that touches both the stop and the target counts as the stop.
+    """
+    if not s.TAKE_PROFIT_AT_R:
+        return None
+    d = trade["direction"]
+    target = to_tick(trade["entry"] + d * s.TAKE_PROFIT_AT_R * trade["risk_points"])
+    if d == 1 and candle.high >= target:
+        return max(candle.open, target)
+    if d == -1 and candle.low <= target:
+        return min(candle.open, target)
+    return None
+
+
 def track_best(trade, candle):
     """Remember the best price reached in our favor (for MFE and trailing)."""
     d = trade["direction"]
@@ -145,6 +163,8 @@ def move_stop(trade, candle):
         new_stop, stage = pick(d, new_stop, stage, entry, "breakeven")
     if gained >= s.LOCK_AT_R * r:
         new_stop, stage = pick(d, new_stop, stage, entry + d * s.LOCK_IN_R * r, "locked +1R")
+    # The trail starts at TRAIL_START_AT_R (the original rule was +2R).
+    if gained >= s.TRAIL_START_AT_R * r:
         new_stop, stage = pick(d, new_stop, stage, trade["best"] - d * s.TRAIL_BY_R * r, "trailing")
 
     new_stop = to_tick(new_stop)
@@ -249,8 +269,11 @@ def run_backtest(symbol, table):
             else:
                 track_best(position, candle)
                 hit = check_stop(position, candle)
+                target = check_target(position, candle) if hit is None else None
                 if hit is not None:
                     exit_price, reason = hit, position["stage"] + " hit"
+                elif target is not None:
+                    exit_price, reason = target, f"profit target (+{s.TAKE_PROFIT_AT_R:g}R) hit"
                 elif next_day != candle.day:
                     # Last candle of the day (early-close days): out at the close.
                     exit_price, reason = candle.close, "end of day (market closed early)"
