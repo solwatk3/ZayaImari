@@ -262,6 +262,17 @@
   /* ---------- History tab ---------- */
   .chg { font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: var(--blush); border-radius: 6px; padding: 2px 6px; display: inline-block; margin: 2px 4px 2px 0; }
 
+  /* ---------- Variations and Compare ---------- */
+  .var-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+  .var-bar select { min-width: 260px; }
+  .var-tag { display: inline-block; font-size: 12px; background: var(--blush); border-radius: 6px; padding: 2px 6px; margin-bottom: 4px; }
+  .cmp-pick label { display: flex; gap: 10px; align-items: baseline; padding: 6px 18px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .cmp-pick label.off { color: var(--muted); cursor: default; }
+  .cmp-table td, .cmp-table th { text-align: right; white-space: nowrap; }
+  .cmp-table td:first-child, .cmp-table th:first-child { text-align: left; }
+  .cmp-table th { vertical-align: bottom; font-weight: normal; }
+  .cmp-table td.best { color: var(--green); font-weight: 700; }
+
   /* ---------- Job progress (backtest run, GitHub save) ---------- */
   .job { background: var(--light); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 18px; }
   .job-head { display: flex; gap: 10px; align-items: center; }
@@ -304,12 +315,13 @@
 
 <!-- Tabs -->
 <nav aria-label="Dashboard">
-  <!-- The four sections. role/aria tell screen readers these are tabs. -->
+  <!-- The five sections. role/aria tell screen readers these are tabs. -->
   <div class="tabs" role="tablist">
     <button role="tab" aria-selected="true" data-tab="results" class="on" onclick="showTab('results')">Results</button>
     <button role="tab" aria-selected="false" data-tab="trades" onclick="showTab('trades')">Trades<span class="pill" id="starPill"></span></button>
     <button role="tab" aria-selected="false" data-tab="settings" onclick="showTab('settings')">Settings</button>
     <button role="tab" aria-selected="false" data-tab="history" onclick="showTab('history')">History<span class="pill" id="histPill"></span></button>
+    <button role="tab" aria-selected="false" data-tab="compare" onclick="showTab('compare')">Compare</button>
   </div>
   <span class="spacer"></span>
   <!-- Which strategy every tab shows -->
@@ -359,6 +371,15 @@
 
   <!-- ===== Settings tab ===== -->
   <section class="tab" id="tab-settings">
+    <!-- Variation menu: named sets of settings for this strategy -->
+    <div class="var-bar">
+      <label for="varPick"><b>Variation</b></label>
+      <select id="varPick" onchange="chooseVariation(this.value)"></select>
+      <button onclick="saveVariationAs()">Save as new variation</button>
+      <button class="danger" onclick="deleteVariation()">Delete a variation</button>
+      <button onclick="showTab('compare')">Compare runs</button>
+      <span class="sub" id="varNote"></span>
+    </div>
     <div class="bar">
       <span class="sub">Changes here go into <b id="settingsFile">backtest/settings.py</b>. Nothing runs until you press Run backtest.</span>
       <div class="spacer"></div>
@@ -373,6 +394,12 @@
   <!-- ===== History tab ===== -->
   <section class="tab" id="tab-history">
     <div id="historyBody"></div>
+  </section>
+
+  <!-- ===== Compare tab ===== -->
+  <section class="tab" id="tab-compare">
+    <div id="compareBody"></div>
+    <div id="compareResult"></div>
   </section>
 </main>
 
@@ -437,6 +464,7 @@
       fillSymbolFilter();
       drawTrades();
       drawSettings();
+      drawVariations();
       drawHistory();
     }).catch(function (e) { showMsg('err', e.message); });
   }
@@ -450,6 +478,7 @@
       b.setAttribute('aria-selected', b.dataset.tab === name ? 'true' : 'false');
     });
     document.querySelectorAll('.tab').forEach(function (t) { t.classList.toggle('on', t.id === 'tab-' + name); });
+    if (name === 'compare') drawCompareList();
   }
 
   // ---------- Header ----------
@@ -1410,6 +1439,196 @@
     }).catch(function (e) { showMsg('err', e.message); });
   }
 
+  // ---------- Variations (named sets of settings) ----------
+
+  // Fills the Variation menu and warns if the settings file drifted from it.
+  function drawVariations() {
+    var v = D.variations;
+    document.getElementById('varPick').innerHTML = v.names.map(function (n) {
+      return '<option' + (n === v.active ? ' selected' : '') + '>' + esc(n) + '</option>';
+    }).join('');
+    document.getElementById('varNote').innerHTML = v.differs.length
+      ? 'The settings file no longer matches this variation (' + esc(v.differs.join(', ')) + '). Press Save settings to update the variation.'
+      : 'Pick a variation to load its settings. You can still edit them below; Save settings updates the variation.';
+  }
+
+  // Switches to another variation (asks first if there are unsaved edits).
+  function chooseVariation(name) {
+    if (Object.keys(edits).length && !confirm('You have unsaved settings changes. Switch anyway and drop them?')) {
+      document.getElementById('varPick').value = D.variations.active;   // put the menu back
+      return;
+    }
+    api('chooseVariation', { name: name }).then(function (d) {
+      edits = {};
+      showMsg('ok', d.message);
+      return load();
+    }).catch(function (e) { showMsg('err', e.message); load(); });
+  }
+
+  // Saves the current settings (plus any unsaved edits) as a new named variation.
+  function saveVariationAs() {
+    var n = Object.keys(edits).length;
+    openDialog('<h3>Save as a new variation</h3>' +
+      '<p>Saves every current setting' + (n ? ', including your <b>' + n + ' unsaved change' + (n === 1 ? '' : 's') + '</b>,' : '') +
+      ' under a new name and makes it the active variation. "' + esc(D.variations.active) + '" stays as it was.</p>' +
+      '<label>Name</label><input type="text" id="varName" maxlength="40" placeholder="e.g. Trail from 1R, no target">' +
+      '<div class="buttons"><button onclick="closeDialog()">Cancel</button><button class="primary" id="varOk">Save variation</button></div>');
+    document.getElementById('varOk').onclick = function () {
+      var name = document.getElementById('varName').value;
+      closeDialog();
+      api('saveVariationAs', { name: name, changes: edits }).then(function (d) {
+        edits = {};
+        showMsg('ok', d.message);
+        return load();
+      }).catch(function (e) { showMsg('err', e.message); });
+    };
+  }
+
+  // Deletes one variation (not the active one), after an "are you sure".
+  function deleteVariation() {
+    var others = D.variations.names.filter(function (n) { return n !== D.variations.active; });
+    if (!others.length) { showMsg('info', 'This is the only variation, so there is nothing to delete.'); return; }
+    openDialog('<h3>Delete a variation?</h3>' +
+      '<label>Which one</label><select id="varDel">' + others.map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('') + '</select>' +
+      '<p>Only the saved settings are removed. Past runs in History, and your current settings, are not changed. ' +
+      'The active variation ("' + esc(D.variations.active) + '") cannot be deleted.</p>' +
+      '<div class="buttons"><button id="cancelBtn" onclick="closeDialog()">Cancel</button>' +
+      '<button class="primary danger" id="varDelOk">Delete variation</button></div>');
+    document.getElementById('cancelBtn').focus();
+    document.getElementById('varDelOk').onclick = function () {
+      var name = document.getElementById('varDel').value;
+      closeDialog();
+      api('deleteVariation', { name: name }).then(function (d) { showMsg('ok', d.message); load(); })
+        .catch(function (e) { showMsg('err', e.message); });
+    };
+  }
+
+  // ---------- Compare tab ----------
+
+  var cmpRuns = [];      // every logged run from every strategy
+  var cmpPick = {};      // picked runs, keyed "strategy|id"
+  var cmpMax = 4;
+
+  // Lists every run with a checkbox. Runs without saved trades are greyed out.
+  function drawCompareList() {
+    api('compareList').then(function (d) {
+      cmpRuns = d.runs;
+      cmpMax = d.max;
+      var html = '<div class="card"><h2>Pick 2 to ' + cmpMax + ' runs to compare <span class="count">any strategy, any variation</span>' +
+        '<span class="spacer"></span><button class="primary" id="cmpGo" onclick="runCompare()" disabled>Compare</button></h2>';
+      if (!cmpRuns.length) html += '<div class="empty">Run a backtest from the dashboard first. Runs show up here.</div>';
+      html += '<div class="cmp-pick scroll" style="max-height:320px">' + cmpRuns.map(function (r, i) {
+        var key = r.strategy + '|' + r.id;
+        return '<label class="' + (r.canCompare ? '' : 'off') + '"' + (r.canCompare ? '' : ' title="This run is from before runs were saved, so its trades are gone."') + '>' +
+          '<input type="checkbox" data-i="' + i + '" onchange="comparePick(this)"' + (r.canCompare ? '' : ' disabled') + (cmpPick[key] ? ' checked' : '') + '>' +
+          '<span class="mono">' + esc(r.when) + '</span> <b>' + esc(r.strategyName) + '</b>' +
+          (r.variation ? ' <span class="var-tag">' + esc(r.variation) + '</span>' : '') +
+          ' <span class="sub">' + esc(r.note || '') + '</span></label>';
+      }).join('') + '</div></div>';
+      document.getElementById('compareBody').innerHTML = html;
+      updateCompareButton();
+    }).catch(function (e) { showMsg('err', e.message); });
+  }
+
+  // A checkbox was ticked or unticked. Stops at the maximum.
+  function comparePick(box) {
+    var r = cmpRuns[box.dataset.i], key = r.strategy + '|' + r.id;
+    if (box.checked && Object.keys(cmpPick).length >= cmpMax) {
+      box.checked = false;
+      showMsg('info', 'You can compare up to ' + cmpMax + ' runs at once.');
+      return;
+    }
+    if (box.checked) cmpPick[key] = { strategy: r.strategy, id: r.id }; else delete cmpPick[key];
+    updateCompareButton();
+  }
+
+  function updateCompareButton() {
+    var n = Object.keys(cmpPick).length, b = document.getElementById('cmpGo');
+    if (!b) return;
+    b.disabled = n < 2;
+    b.textContent = n < 2 ? 'Compare (pick ' + (2 - n) + ' more)' : 'Compare ' + n + ' runs';
+  }
+
+  // The rows of the compare table: label, number name, how to show it,
+  // whether higher or lower is better, and whether it is in dollars.
+  var CMP_ROWS = [
+    ['Net profit after costs', 'net', 'money', 'high', true],
+    ['Profit before costs', 'gross', 'money', 'high', true],
+    ['Commissions + slippage', 'costs', 'money', 'low', true],
+    ['Win rate', 'winRate', 'pct', 'high', false],
+    ['Profit factor', 'profitFactor', 'num', 'high', false],
+    ['Max drawdown', 'drawdown', 'money', 'low', true],
+    ['Max drawdown (% of start)', 'drawdownPct', 'pct', 'low', true],
+    ['Average win', 'avgWin', 'money', 'high', true],
+    ['Average loss', 'avgLoss', 'money', 'low', true],
+    ['Avg win / avg loss', 'winLossRatio', 'num', 'high', false],
+    ['Average R per trade', 'avgR', 'num', 'high', false],
+    ['Trades', 'trades', 'int', null, false]
+  ];
+
+  // Asks the server for the side-by-side numbers and draws them.
+  function runCompare() {
+    var picks = Object.keys(cmpPick).map(function (k) { return cmpPick[k]; });
+    document.getElementById('compareResult').innerHTML = '<div class="card"><div class="body">Comparing...</div></div>';
+    api('compare', { runs: picks }).then(drawCompareResult)
+      .catch(function (e) { document.getElementById('compareResult').innerHTML = ''; showMsg('err', e.message); });
+  }
+
+  function drawCompareResult(d) {
+    var cols = d.columns;
+    var show = function (v, how) {
+      if (v == null) return '<span class="sub">-</span>';
+      if (how === 'money') return money(v);
+      if (how === 'pct') return v.toFixed(1) + '%';
+      if (how === 'int') return Number(v).toLocaleString('en-US');
+      return v.toFixed(2);
+    };
+    var html = '<div class="card"><h2>Side by side <span class="count">best value in each row in green</span></h2>';
+    if (d.mixedStrategies) {
+      html += '<div class="warnbox" style="margin:12px 18px">These runs are from <b>different strategies</b> that trade different position sizes ' +
+        '(QQQ/SPY shares vs MNQ contracts), so dollar rows are not apples to apples and are not highlighted. ' +
+        'Compare them on win rate, profit factor, avg win / avg loss and average R instead.</div>';
+    }
+    html += '<div class="scroll"><table class="cmp-table"><thead><tr><th></th>' + cols.map(function (c) {
+      return '<th><b>' + esc(c.strategyName) + '</b> &middot; ' + esc(c.symbol) + '<br>' +
+        (c.variation ? '<span class="var-tag">' + esc(c.variation) + '</span><br>' : '') +
+        '<span class="sub">' + esc(c.when) + (c.note ? '<br>' + esc(c.note) : '') + '</span></th>';
+    }).join('') + '</tr></thead><tbody>';
+    CMP_ROWS.forEach(function (row) {
+      var vals = cols.map(function (c) { return c.stats[row[1]]; });
+      var real = vals.filter(function (v) { return v != null; });
+      // Highlight the best only when there is something to compare, and not
+      // dollar rows across different strategies.
+      var best = null;
+      if (row[3] && real.length >= 2 && !(d.mixedStrategies && row[4])) {
+        best = row[3] === 'high' ? Math.max.apply(null, real) : Math.min.apply(null, real);
+        if (real.every(function (v) { return v === best; })) best = null;   // all tied
+      }
+      html += '<tr><td>' + esc(row[0]) + '</td>' + vals.map(function (v) {
+        return '<td' + (best != null && v === best ? ' class="best"' : '') + '>' + show(v, row[2]) + '</td>';
+      }).join('') + '</tr>';
+    });
+    html += '<tr><td>Period</td>' + cols.map(function (c) { return '<td class="mono">' + esc(c.stats.first) + ' to ' + esc(c.stats.last) + '</td>'; }).join('') + '</tr>';
+    html += '<tr><td style="vertical-align:top">How trades ended</td>' + cols.map(function (c) {
+      var e = c.stats.endings, keys = Object.keys(e);
+      return '<td style="font-size:12px;vertical-align:top">' + (keys.length ? keys.map(function (k) { return esc(k) + ': ' + e[k]; }).join('<br>') : '<span class="sub">-</span>') + '</td>';
+    }).join('') + '</tr>';
+    html += '</tbody></table></div></div>';
+
+    // Only the settings that are not the same in every picked run.
+    html += '<div class="card"><h2>What\'s different <span class="count">settings that differ between these runs</span></h2>';
+    if (!d.settingsDiffer.length) {
+      html += '<div class="empty">Every setting was the same. Any difference in results comes from the data or the code, not the settings.</div>';
+    } else {
+      html += '<div class="scroll"><table class="cmp-table"><thead><tr><th>Setting</th>' +
+        d.runLabels.map(function (l) { return '<th>' + esc(l) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        d.settingsDiffer.map(function (s) {
+          return '<tr><td class="mono">' + esc(s.name) + '</td>' + s.values.map(function (v) { return '<td class="mono">' + esc(fmt(v)) + '</td>'; }).join('') + '</tr>';
+        }).join('') + '</tbody></table></div>';
+    }
+    document.getElementById('compareResult').innerHTML = html + '</div>';
+  }
+
   // ---------- History tab ----------
 
   function drawHistory() {
@@ -1446,7 +1665,8 @@
           ? '<button class="small" onclick="makePackage(\'' + esc(r.id) + '\')">&#128230; Package</button>'
           : '<button class="small" disabled title="This run is from before runs were saved, so its trades are gone.">&#128230; Package</button>') +
         '<button class="small danger" onclick="deleteRun(' + i + ')">Delete</button></td>';
-      html += '<tr><td class="mono" style="white-space:nowrap">' + esc(r.when) + '</td><td>' + (esc(r.note) || '<span class="sub">-</span>') + '</td><td>' + changed + '</td><td style="font-size:13px">' + res + write + pkgs + '</td>' + actions + '</tr>';
+      html += '<tr><td class="mono" style="white-space:nowrap">' + esc(r.when) + '</td><td>' + (r.variation ? '<div class="var-tag">' + esc(r.variation) + '</div><br>' : '') +
+        (esc(r.note) || '<span class="sub">-</span>') + '</td><td>' + changed + '</td><td style="font-size:13px">' + res + write + pkgs + '</td>' + actions + '</tr>';
     });
     document.getElementById('historyBody').innerHTML = html + '</tbody></table></div></div>';
   }
@@ -1488,13 +1708,34 @@
       '<p>Replays ' + esc(settingValue('START_DATE')) + ' to ' + esc(settingValue('END_DATE') || 'yesterday') +
       ' for ' + esc((settingValue('SYMBOLS') || []).join(' and ')) + '. It can take a few minutes, and it downloads new candles from Alpaca if needed.</p>' +
       '<label>Why are you running this? (optional, saved in History)</label>' +
-      '<input type="text" id="runNote" maxlength="200" placeholder="e.g. testing first hour only, per mentor">' +
+      '<input type="text" id="runNote" maxlength="200" value="' + esc(suggestRunName()) + '" placeholder="e.g. testing first hour only, per mentor">' +
+      '<div class="sub" style="margin-top:4px">Suggested name. Keep it or type over it.</div>' +
       '<div class="buttons"><button onclick="closeDialog()">Cancel</button><button class="primary" id="runOk">Run it</button></div>');
+    document.getElementById('runNote').select();   // typing replaces the suggestion
     document.getElementById('runOk').onclick = function () {
       var note = document.getElementById('runNote').value;
       closeDialog();
       api('runBacktest', { note: note }).then(startPolling).catch(function (e) { showMsg('err', e.message); });
     };
+  }
+
+  // Suggests a run name: the active variation, plus the settings that
+  // changed since that variation's last run ("first run" if it has none,
+  // "rerun" if nothing changed).
+  // Example: "Exit test: trail 1R, close 2R (5-min) - TRAIL_BY_R 1.5"
+  function suggestRunName() {
+    var name = D.variations ? D.variations.active : 'Run';
+    // Newest run first. "(edited)" is dropped so edited runs still count.
+    var last = D.history.runs.filter(function (r) {
+      return r.settings && (r.variation || '').replace(' (edited)', '') === name;
+    })[0];
+    if (!last) return name + ' - first run';
+    var changed = D.settings.filter(function (s) {
+      return s.name in last.settings && JSON.stringify(last.settings[s.name]) !== JSON.stringify(s.value);
+    });
+    if (!changed.length) return name + ' - rerun';
+    if (changed.length > 2) return name + ' - ' + changed.length + ' settings changed';
+    return name + ' - ' + changed.map(function (s) { return s.name + ' ' + fmt(s.value); }).join(', ');
   }
 
   function settingValue(name) {
