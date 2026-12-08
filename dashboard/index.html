@@ -1508,6 +1508,9 @@
   var cmpRuns = [];      // every logged run from every strategy
   var cmpPick = {};      // picked runs, keyed "strategy|id"
   var cmpMax = 4;
+  var cmpLast = null;    // the last comparison shown (for packaging)
+  var cmpLastPicks = []; // the runs in it
+  var cmpChart = null;   // its profit-over-time chart
 
   // Lists every run with a checkbox. Runs without saved trades are greyed out.
   function drawCompareList() {
@@ -1569,6 +1572,7 @@
   // Asks the server for the side-by-side numbers and draws them.
   function runCompare() {
     var picks = Object.keys(cmpPick).map(function (k) { return cmpPick[k]; });
+    cmpLastPicks = picks;
     document.getElementById('compareResult').innerHTML = '<div class="card"><div class="body">Comparing...</div></div>';
     api('compare', { runs: picks }).then(drawCompareResult)
       .catch(function (e) { document.getElementById('compareResult').innerHTML = ''; showMsg('err', e.message); });
@@ -1583,7 +1587,8 @@
       if (how === 'int') return Number(v).toLocaleString('en-US');
       return v.toFixed(2);
     };
-    var html = '<div class="card"><h2>Side by side <span class="count">best value in each row in green</span></h2>';
+    var html = '<div class="card"><h2>Side by side <span class="count">best value in each row in green</span>' +
+      '<span class="spacer"></span><button class="primary" onclick="packageComparison()">&#128230; Package this comparison</button></h2>';
     if (d.mixedStrategies) {
       html += '<div class="warnbox" style="margin:12px 18px">These runs are from <b>different strategies</b> that trade different position sizes ' +
         '(QQQ/SPY shares vs MNQ contracts), so dollar rows are not apples to apples and are not highlighted. ' +
@@ -1615,6 +1620,10 @@
     }).join('') + '</tr>';
     html += '</tbody></table></div></div>';
 
+    // Profit over time, one line per column (also goes into the package).
+    html += '<div class="card"><h2>Profit over time <span class="count">total profit or loss after costs, trade by trade</span></h2>' +
+      '<div class="body"><div style="position:relative;height:340px"><canvas id="cmpChart"></canvas></div></div></div>';
+
     // Only the settings that are not the same in every picked run.
     html += '<div class="card"><h2>What\'s different <span class="count">settings that differ between these runs</span></h2>';
     if (!d.settingsDiffer.length) {
@@ -1627,6 +1636,63 @@
         }).join('') + '</tbody></table></div>';
     }
     document.getElementById('compareResult').innerHTML = html + '</div>';
+    cmpLast = d;
+    drawCompareChart(d);
+  }
+
+  // One line per compared column. Colors repeat dashed after the 4th line.
+  function drawCompareChart(d) {
+    if (cmpChart) cmpChart.destroy();
+    var css = getComputedStyle(document.documentElement);
+    var o = baseOptions();
+    o.plugins.legend = { display: true, position: 'bottom', labels: { boxWidth: 14, color: '#111111' } };
+    o.interaction = { mode: 'nearest', axis: 'x', intersect: false };
+    o.scales.x.type = 'linear';
+    o.scales.x.ticks.callback = function (v) { return new Date(v).getUTCFullYear(); };
+    // One tick on January 1 of each year in range.
+    o.scales.x.afterBuildTicks = function (axis) {
+      var ticks = [];
+      for (var y = new Date(axis.min).getUTCFullYear() + 1; Date.UTC(y, 0, 1) <= axis.max; y++) ticks.push({ value: Date.UTC(y, 0, 1) });
+      axis.ticks = ticks;
+    };
+    o.scales.y.ticks.callback = function (v) { return (v > 0 ? '+' : v < 0 ? '-' : '') + '$' + Math.abs(v / 1000) + 'k'; };
+    o.plugins.tooltip.callbacks = {
+      title: function (items) { return new Date(items[0].parsed.x).toISOString().slice(0, 10); },
+      label: function (it) { return ' ' + it.dataset.label + ': ' + money0(it.parsed.y); }
+    };
+    cmpChart = new Chart(document.getElementById('cmpChart'), {
+      type: 'line',
+      data: { datasets: d.columns.map(function (c, i) {
+        return { label: (i + 1) + '. ' + c.label, borderColor: css.getPropertyValue(SERIES[i % SERIES.length]).trim(),
+          borderDash: i >= SERIES.length ? [6, 4] : [], borderWidth: 2, pointRadius: 0, pointHoverRadius: 4,
+          data: c.stats.curve.map(function (p) { return { x: Date.parse(p[0]), y: p[1] }; }) };
+      }) },
+      options: o, plugins: [zeroLine]
+    });
+  }
+
+  // Builds a mentor package from the comparison on screen.
+  function packageComparison() {
+    if (!cmpLast) return;
+    var suggest = cmpLast.columns.map(function (c) { return c.label; }).join(' vs ').slice(0, 60);
+    openDialog('<h3>Package this comparison</h3>' +
+      '<p>Makes a PDF (summary, side-by-side table, profit-over-time chart, settings that differ), the data as CSV files, ' +
+      'and one .zip to send, in <b>mentor-packages/Comparisons/</b>.</p>' +
+      '<label>Package name</label><input type="text" id="cmpPkgName" maxlength="60" value="' + esc(suggest) + '">' +
+      '<div class="sub" style="margin-top:4px">Suggested name. Keep it or type over it. Today\'s date is added to the front.</div>' +
+      '<div class="buttons"><button onclick="closeDialog()">Cancel</button><button class="primary" id="cmpPkgGo">Make package</button></div>');
+    document.getElementById('cmpPkgName').select();
+    document.getElementById('cmpPkgGo').onclick = function () {
+      var name = document.getElementById('cmpPkgName').value;
+      var chart = cmpChart ? cmpChart.toBase64Image('image/png', 1) : null;
+      openDialog('<h3>Making the package...</h3><p>This takes a few seconds.</p>');
+      api('makeComparePackage', { runs: cmpLastPicks, name: name, chart: chart }).then(function (d) {
+        openDialog('<h3>Comparison package ready</h3><p>' + esc(d.message) + '</p>' +
+          '<div class="buttons"><button onclick="closeDialog()">Close</button>' +
+          '<button onclick="openPackage(\'zip\')">Show in Finder</button>' +
+          '<button class="primary" onclick="openPackage(\'pdf\')">Open PDF</button></div>');
+      }).catch(function (e) { closeDialog(); showMsg('err', e.message); });
+    };
   }
 
   // ---------- History tab ----------
@@ -1640,7 +1706,10 @@
       document.getElementById('historyBody').innerHTML = html;
       return;
     }
-    html += '<div class="scroll"><table><thead><tr><th>When</th><th>Why</th><th>What changed</th><th>Results</th><th></th></tr></thead><tbody>';
+    html += '<div class="bar" style="padding:12px 18px;margin:0;border-bottom:1px solid var(--line)">' +
+      '<span class="sub">Tick 2 to 4 runs to compare them quickly.</span><span class="spacer"></span>' +
+      '<button id="histCmpBtn" onclick="compareFromHistory()" disabled>Compare selected</button></div>';
+    html += '<div class="scroll"><table><thead><tr><th></th><th>When</th><th>Why</th><th>What changed</th><th>Results</th><th></th></tr></thead><tbody>';
     h.runs.forEach(function (r, i) {
       var changed = Object.keys(r.changed || {}).map(function (k) {
         return '<span class="chg">' + esc(k) + ': ' + esc(fmt(r.changed[k][0])) + ' &rarr; ' + esc(fmt(r.changed[k][1])) + '</span>';
@@ -1665,10 +1734,36 @@
           ? '<button class="small" onclick="makePackage(\'' + esc(r.id) + '\')">&#128230; Package</button>'
           : '<button class="small" disabled title="This run is from before runs were saved, so its trades are gone.">&#128230; Package</button>') +
         '<button class="small danger" onclick="deleteRun(' + i + ')">Delete</button></td>';
-      html += '<tr><td class="mono" style="white-space:nowrap">' + esc(r.when) + '</td><td>' + (r.variation ? '<div class="var-tag">' + esc(r.variation) + '</div><br>' : '') +
+      var tick = '<td><input type="checkbox" class="hcmp" data-id="' + esc(r.id) + '" onchange="historyPickChanged(this)"' +
+        (r.canPackage ? '' : ' disabled title="This run is from before runs were saved, so its trades are gone."') +
+        ' aria-label="Pick this run to compare"></td>';
+      html += '<tr>' + tick + '<td class="mono" style="white-space:nowrap">' + esc(r.when) + '</td><td>' + (r.variation ? '<div class="var-tag">' + esc(r.variation) + '</div><br>' : '') +
         (esc(r.note) || '<span class="sub">-</span>') + '</td><td>' + changed + '</td><td style="font-size:13px">' + res + write + pkgs + '</td>' + actions + '</tr>';
     });
     document.getElementById('historyBody').innerHTML = html + '</tbody></table></div></div>';
+  }
+
+  // History: enables "Compare selected" for 2 to 4 ticked runs.
+  function historyPickChanged(box) {
+    var ticked = document.querySelectorAll('#historyBody input.hcmp:checked');
+    if (ticked.length > cmpMax) {
+      box.checked = false;
+      showMsg('info', 'You can compare up to ' + cmpMax + ' runs at once.');
+      ticked = document.querySelectorAll('#historyBody input.hcmp:checked');
+    }
+    var b = document.getElementById('histCmpBtn');
+    b.disabled = ticked.length < 2;
+    b.textContent = ticked.length >= 2 ? 'Compare ' + ticked.length + ' runs' : 'Compare selected';
+  }
+
+  // History: jumps to the Compare tab with the ticked runs and compares them.
+  function compareFromHistory() {
+    cmpPick = {};
+    document.querySelectorAll('#historyBody input.hcmp:checked').forEach(function (box) {
+      cmpPick[D.strategy + '|' + box.dataset.id] = { strategy: D.strategy, id: box.dataset.id };
+    });
+    showTab('compare');      // lists every run with these ones ticked
+    runCompare();
   }
 
   // History: open a package made from a past run.

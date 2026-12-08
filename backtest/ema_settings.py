@@ -84,11 +84,11 @@ TRAIL_BY_R = 1.0
 
 # Profit level (in R) where the trailing stop STARTS following price.
 # 2.0 = the original rule (trail only after +2R). 1.0 = trail from +1R.
-TRAIL_START_AT_R = 2.0
+TRAIL_START_AT_R = 1.0
 
 # Close the whole trade as soon as price reaches this much profit (in R).
 # 0 = off (the original rule: no profit target, let the trailing stop run).
-TAKE_PROFIT_AT_R = 0
+TAKE_PROFIT_AT_R = 2
 
 # ---------------------------------------------------------------
 # CONTRACT, COSTS AND ACCOUNT

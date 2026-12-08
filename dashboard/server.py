@@ -513,6 +513,119 @@ def settings_snapshot(st):
     return {s["name"]: s["value"] for s in read_settings(st)}
 
 
+# ==================== Variations (named sets of settings) ====================
+#
+# A variation is a saved copy of every setting for one strategy, with a
+# name (for example "Mentor exit test"). Picking one on the Settings tab
+# writes its values into the strategy's settings file. Saved in
+# dashboard/variations-<strategy>.json, which goes to GitHub.
+# Variations only change settings. New RULES still need a code change.
+
+def variations_file(st):
+    """Where this strategy's variations are saved."""
+    return os.path.join(DASH_DIR, f"variations-{st['key']}.json")
+
+
+def read_variations(st):
+    """Returns {"active": name, "list": {name: {setting: value}}}.
+    The first time, it makes one variation called "Original" from the
+    settings file as it is right now."""
+    data = read_json(variations_file(st), None)
+    if not isinstance(data, dict) or not data.get("list"):
+        data = {"active": "Original", "list": {"Original": settings_snapshot(st)}}
+        write_json(variations_file(st), data)
+    if data.get("active") not in data["list"]:
+        data["active"] = next(iter(data["list"]))     # the active one was removed by hand
+    return data
+
+
+def variation_differences(st, data=None):
+    """Settings where the settings file no longer matches the active
+    variation (for example after editing the file in VS Code)."""
+    data = data or read_variations(st)
+    saved = data["list"][data["active"]]
+    return [k for k, v in settings_snapshot(st).items() if k in saved and saved[k] != v]
+
+
+def variations_info(st):
+    """What the Settings tab needs: every name, the active one, and any
+    settings that drifted from it."""
+    data = read_variations(st)
+    return {"active": data["active"], "names": list(data["list"]),
+            "differs": variation_differences(st, data)}
+
+
+def active_variation_label(st):
+    """The active variation's name for History, with "(edited)" if the
+    settings file does not match it."""
+    data = read_variations(st)
+    return data["active"] + (" (edited)" if variation_differences(st, data) else "")
+
+
+def sync_active_variation(st):
+    """Copies the settings file's current values into the active variation,
+    so saving settings on the page also saves them to the variation."""
+    data = read_variations(st)
+    data["list"][data["active"]] = settings_snapshot(st)
+    write_json(variations_file(st), data)
+    return data["active"]
+
+
+def check_variation_name(name):
+    """A variation name must be short plain text. Returns it trimmed."""
+    name = str(name or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9 +_().,:\-]{1,40}", name):
+        raise ValueError("Give the variation a name of up to 40 letters, numbers, spaces or + - _ ( ) . , :")
+    return name
+
+
+def act_choose_variation(body):
+    """Makes a variation active: writes its values into the settings file.
+    Settings the variation does not have (added later) keep their value."""
+    st = get_strategy(body)
+    data = read_variations(st)
+    name = str(body.get("name", ""))
+    if name not in data["list"]:
+        raise ValueError("That variation does not exist anymore.")
+    current = settings_snapshot(st)
+    changes = {k: v for k, v in data["list"][name].items() if k in current and current[k] != v}
+    if changes:
+        save_settings(changes, st)
+    data["active"] = name
+    write_json(variations_file(st), data)
+    return {"message": f"Switched to the variation \"{name}\" ({len(changes)} setting(s) changed)."}
+
+
+def act_save_variation_as(body):
+    """Saves any unsaved edits to the settings file, then stores the result
+    as a new variation and makes it the active one."""
+    st = get_strategy(body)
+    name = check_variation_name(body.get("name"))
+    data = read_variations(st)
+    if name in data["list"]:
+        raise ValueError(f"There is already a variation called \"{name}\". Pick another name.")
+    if body.get("changes"):
+        save_settings(body["changes"], st)
+    data["list"][name] = settings_snapshot(st)
+    data["active"] = name
+    write_json(variations_file(st), data)
+    return {"message": f"Saved the variation \"{name}\". It is now the active one."}
+
+
+def act_delete_variation(body):
+    """Deletes one variation (never the active one). The page asks first."""
+    st = get_strategy(body)
+    data = read_variations(st)
+    name = str(body.get("name", ""))
+    if name not in data["list"]:
+        raise ValueError("That variation does not exist anymore.")
+    if name == data["active"]:
+        raise ValueError("Switch to another variation before deleting this one.")
+    del data["list"][name]
+    write_json(variations_file(st), data)
+    return {"message": f"Deleted the variation \"{name}\". Past runs in History are kept."}
+
+
 # ==================== Run history (overfitting guard) ====================
 
 def read_history():
@@ -604,6 +717,7 @@ def add_history(note, st):
         "strategy": st["key"],
         "when": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "note": note,
+        "variation": active_variation_label(st),   # which named set of settings was used
         "first": not runs,          # nothing to compare the first run to
         "changed": changed,
         "results": headline_numbers(r),
@@ -660,6 +774,325 @@ def act_delete_run(body):
     os.replace(tmp, HISTORY_FILE)
     shutil.rmtree(os.path.join(ARCHIVE_DIR, st["key"], rid), ignore_errors=True)
     return {"message": f"Deleted the run from {found['when']}."}
+
+
+# ==================== Compare runs ====================
+#
+# Puts 2 to 4 saved runs side by side, from one strategy or several.
+# Uses each run's saved trade files in dashboard/run-archive/, so only
+# runs started from the dashboard can be compared.
+
+COMPARE_MAX = 4      # most runs you can compare at once
+
+
+def act_compare_list(body):
+    """Every logged run from every strategy, newest first, for the
+    Compare tab's checkboxes."""
+    out = []
+    for r in reversed(read_history()):
+        key = r.get("strategy", "sd")
+        if key not in STRATEGIES:
+            continue
+        saved = os.path.join(ARCHIVE_DIR, key, run_id(r))
+        out.append({"strategy": key, "strategyName": STRATEGIES[key]["name"], "id": run_id(r),
+                    "when": r["when"], "note": r.get("note", ""), "variation": r.get("variation", ""),
+                    "canCompare": os.path.isdir(saved) and bool(os.listdir(saved))})
+    return {"runs": out, "max": COMPARE_MAX}
+
+
+def compare_stats(trades, start):
+    """The numbers the Compare table shows, for one symbol's trades."""
+    wins = trades[trades["profit"] > 0]
+    losses = trades[trades["profit"] < 0]
+    gross_win, gross_loss = wins["profit"].sum(), -losses["profit"].sum()
+    curve = start + trades["profit"].cumsum()
+    peak = curve.cummax().clip(lower=start)
+    avg_win = float(wins["profit"].mean()) if len(wins) else 0.0
+    avg_loss = float(-losses["profit"].mean()) if len(losses) else 0.0
+    has_costs = "commission" in trades and "slippage_cost" in trades
+    return {
+        "trades": int(len(trades)),
+        # Before-costs profit and costs only exist in results that record them (EMA does).
+        "gross": round(float(trades["gross_profit"].sum()), 2) if "gross_profit" in trades else None,
+        "costs": round(float(trades["commission"].sum() + trades["slippage_cost"].sum()), 2) if has_costs else None,
+        "net": round(float(trades["profit"].sum()), 2),
+        "winRate": round(len(wins) / len(trades) * 100, 1),
+        "profitFactor": round(float(gross_win / gross_loss), 2) if gross_loss > 0 else None,
+        "avgWin": round(avg_win, 2),
+        "avgLoss": round(avg_loss, 2),
+        "winLossRatio": round(avg_win / avg_loss, 2) if avg_loss else None,
+        "avgR": round(float(trades["r_multiple"].mean()), 2),
+        "drawdown": round(float((peak - curve).max()), 2),                 # biggest drop, in dollars
+        "drawdownPct": round(float(((peak - curve) / peak * 100).max()), 1),
+        "first": trades["entry_time"].min().strftime("%Y-%m-%d"),
+        "last": trades["entry_time"].max().strftime("%Y-%m-%d"),
+        "endings": ({k: int(v) for k, v in trades["exit_reason"].value_counts().items()}
+                    if "exit_reason" in trades else {}),
+        "curve": profit_curve(trades),
+    }
+
+
+def profit_curve(trades, points=300):
+    """Total profit so far after each trade, thinned to about `points`
+    points so the chart stays quick: [[date, profit so far], ...]."""
+    total = trades["profit"].cumsum()
+    step = max(1, len(trades) // points)
+    keep = list(range(0, len(trades), step))
+    if keep[-1] != len(trades) - 1:
+        keep.append(len(trades) - 1)              # always end on the final total
+    return [[trades["entry_time"].iloc[i].strftime("%Y-%m-%d"), round(float(total.iloc[i]), 2)] for i in keep]
+
+
+def act_compare(body):
+    """Side-by-side numbers for the picked runs (one column per run and
+    symbol), plus the settings that differ between them."""
+    picks = body.get("runs")
+    if not isinstance(picks, list) or not 2 <= len(picks) <= COMPARE_MAX:
+        raise ValueError(f"Pick 2 to {COMPARE_MAX} runs to compare.")
+    history_by_id = {(r.get("strategy", "sd"), run_id(r)): r for r in read_history()}
+    columns, settings_by_run = [], []
+    for p in picks:
+        key, rid = str(p.get("strategy", "")), str(p.get("id", ""))
+        entry = history_by_id.get((key, rid))
+        if entry is None or key not in STRATEGIES:
+            raise ValueError("One of those runs is not in History anymore.")
+        st = get_strategy({"strategy": key})
+        folder = os.path.join(ARCHIVE_DIR, key, rid)
+        if not (os.path.isdir(folder) and os.listdir(folder)):
+            raise ValueError(f"The run from {entry['when']} has no saved trades, so it cannot be compared.")
+        trades = load_trades(st, folder)
+        if trades.empty:
+            raise ValueError(f"The run from {entry['when']} took no trades.")
+        # Use the starting balance that run used (today's setting if it was not logged).
+        start = float((entry.get("settings") or {}).get("STARTING_CAPITAL") or starting_capital(st))
+        name = entry.get("variation") or entry.get("note") or entry["when"]
+        settings_by_run.append((name + " (" + entry["when"] + ")", key, entry.get("settings") or {}))
+        for sym, part in trades.groupby("symbol", sort=True):
+            columns.append({"strategy": key, "strategyName": st["name"], "when": entry["when"],
+                            "note": entry.get("note", ""), "variation": entry.get("variation", ""),
+                            "symbol": sym, "stats": compare_stats(part.reset_index(drop=True), start)})
+
+    # A short, unique name for each column: the variation (or note), then the
+    # run time if two runs share it, then the symbol if one run has several.
+    for c in columns:
+        c["label"] = c["variation"] or c["note"] or c["when"]
+    for extra in (lambda c: c["when"], lambda c: c["symbol"]):
+        seen = [c["label"] for c in columns]
+        for c in columns:
+            if seen.count(c["label"]) > 1:
+                c["label"] += " (" + extra(c) + ")"
+
+    # Settings that are not the same in every picked run ("-" = that run did not have it).
+    names = []
+    for _, _, s in settings_by_run:
+        names += [k for k in s if k not in names]
+    differ = []
+    for k in names:
+        values = [s.get(k, "-") for _, _, s in settings_by_run]
+        if any(v != values[0] for v in values):
+            differ.append({"name": k, "values": values})
+    return {"columns": columns, "runLabels": [n for n, _, _ in settings_by_run], "settingsDiffer": differ,
+            "mixedStrategies": len({k for _, k, _ in settings_by_run}) > 1}
+
+
+# ==================== Comparison package (for the mentor) ====================
+
+# The numbers in a comparison: label, stats name, how to show it, and
+# whether higher ("high") or lower ("low") is better. Matches the Compare tab.
+COMPARE_ROWS = [
+    ("Net profit after costs", "net", "money", "high"),
+    ("Profit before costs", "gross", "money", "high"),
+    ("Commissions + slippage", "costs", "money", "low"),
+    ("Win rate", "winRate", "pct", "high"),
+    ("Profit factor", "profitFactor", "num", "high"),
+    ("Max drawdown", "drawdown", "money", "low"),
+    ("Max drawdown (% of start)", "drawdownPct", "pct", "low"),
+    ("Average win", "avgWin", "money", "high"),
+    ("Average loss", "avgLoss", "money", "low"),
+    ("Avg win / avg loss", "winLossRatio", "num", "high"),
+    ("Average R per trade", "avgR", "num", "high"),
+    ("Trades", "trades", "int", None),
+]
+
+
+def compare_value_text(v, how):
+    """One number as text for the PDF and CSV."""
+    if v is None:
+        return "-"
+    if how == "money":
+        return money_text(v)
+    if how == "pct":
+        return f"{v:.1f}%"
+    if how == "int":
+        return f"{int(v):,}"
+    return f"{v:.2f}"
+
+
+def compare_summary(d):
+    """A few plain-English lines on who won what."""
+    cols = d["columns"]
+    lines = []
+    if d["mixedStrategies"]:
+        lines.append("These runs are from different strategies that trade different sizes (QQQ/SPY shares vs "
+                     "MNQ contracts), so compare win rate, profit factor, avg win / avg loss and average R, not dollars.")
+    picks = [("profitFactor", "high", "Best profit factor"), ("winRate", "high", "Highest win rate"),
+             ("winLossRatio", "high", "Best avg win / avg loss")]
+    if not d["mixedStrategies"]:
+        picks = [("net", "high", "Best net result after costs"), ("drawdown", "low", "Smallest max drawdown")] + picks
+    how = {key: h for _, key, h, _ in COMPARE_ROWS}
+    for key, better, words in picks:
+        vals = [(c["stats"].get(key), c["label"]) for c in cols if c["stats"].get(key) is not None]
+        if len(vals) < 2:
+            continue
+        best = max(vals) if better == "high" else min(vals)
+        others = "; ".join(f"{label} {compare_value_text(v, how[key])}" for v, label in vals if label != best[1])
+        lines.append(f"{words}: {best[1]} ({compare_value_text(best[0], how[key])}). Others: {others}.")
+    if all(c["stats"]["net"] < 0 for c in cols):
+        lines.append("None of these runs made money after costs.")
+    return lines
+
+
+def build_compare_pdf(path, d, chart_path, title):
+    """Writes the comparison report PDF (landscape, like the other packages)."""
+    Report = make_report_class()
+    pdf = Report(orientation="L", format="Letter")
+    pdf.title_text = f"ZayaImari comparison  |  {title}  |  made {datetime.now():%b %d, %Y}"
+    pdf.set_auto_page_break(True, margin=16)
+    pdf.set_margins(14, 10, 14)
+    cols = d["columns"]
+
+    # ---- Page 1: what was compared and the summary ----
+    pdf.add_page()
+    pdf.set_font("Helvetica", "B", 24)
+    pdf.set_text_color(*INK)
+    pdf.cell(0, 12, "Backtest comparison", new_x="LMARGIN", new_y="NEXT")
+    body_text(pdf, title, 14, INK, bold=True)
+    pdf.ln(3)
+
+    heading(pdf, "Runs compared")
+    rows = [["#", "Name", "Strategy", "Symbol", "Run on", "Why"]]
+    for i, c in enumerate(cols, 1):
+        why = c["note"] if c["note"] and c["note"] != c["label"] else "-"     # skip it when it is the name
+        rows.append([str(i), c["label"], c["strategyName"], c["symbol"], c["when"], why])
+    simple_table(pdf, rows, (6, 60, 26, 14, 26, 70), 9)
+
+    heading(pdf, "What the numbers say")
+    for line in compare_summary(d):
+        body_text(pdf, "- " + line, 10)
+        pdf.ln(1)
+    body_text(pdf, "Profit factor above 1.00 means it made money. R = the amount risked on a trade. "
+                   "Dollar figures are after commissions and slippage unless marked before costs.", 9, MUTED)
+
+    # ---- Page 2: the side-by-side table ----
+    pdf.add_page()
+    heading(pdf, "Side by side")
+    body_text(pdf, "* = best value in that row." + (" Dollar rows are not marked because these runs are from "
+                   "different strategies." if d["mixedStrategies"] else ""), 9, MUTED)
+    pdf.ln(2)
+    dollars = {"net", "gross", "costs", "drawdown", "drawdownPct", "avgWin", "avgLoss"}
+    rows = [["", *[f"{i}. {c['label']}" for i, c in enumerate(cols, 1)]]]
+    for label, key, how, better in COMPARE_ROWS:
+        vals = [c["stats"].get(key) for c in cols]
+        real = [v for v in vals if v is not None]
+        best = None
+        # Mark the best only when there is a real winner (and not dollars across strategies).
+        if better and len(real) >= 2 and not (d["mixedStrategies"] and key in dollars):
+            best = max(real) if better == "high" else min(real)
+            if all(v == best for v in real):
+                best = None
+        rows.append([label, *[compare_value_text(v, how) + (" *" if best is not None and v == best else "")
+                              for v in vals]])
+    rows.append(["Period", *[f"{c['stats']['first']} to {c['stats']['last']}" for c in cols]])
+    rows.append(["How trades ended", *["\n".join(f"{k}: {v}" for k, v in c["stats"]["endings"].items()) or "-"
+                                        for c in cols]])
+    simple_table(pdf, rows, (46, *[200 / max(len(cols), 1)] * len(cols)), 8.5 if len(cols) <= 4 else 7.5)
+
+    # ---- Page 3: profit over time ----
+    if chart_path:
+        pdf.add_page()
+        heading(pdf, "Profit over time (after costs)")
+        body_text(pdf, "Each line is one run's total profit or loss, trade by trade. A steady line is easier "
+                       "to trust than one that jumps around, even when both end in the same place.", 9.5, MUTED)
+        pdf.ln(2)
+        fit_image(pdf, chart_path, 150)
+
+    # ---- Last page: settings that differ ----
+    pdf.add_page()
+    heading(pdf, "What's different (settings)")
+    if not d["settingsDiffer"]:
+        body_text(pdf, "Every setting was the same, so any difference comes from the data or the code.", 10)
+    else:
+        body_text(pdf, "Only settings that are not the same in every run are listed. \"-\" = that run did not have the setting.", 9.5, MUTED)
+        pdf.ln(2)
+        rows = [["Setting", *[f"{i}. {lbl}" for i, lbl in enumerate(d["runLabels"], 1)]]]
+        rows += [[s["name"], *[str(v) for v in s["values"]]] for s in d["settingsDiffer"]]
+        simple_table(pdf, rows, (40, *[60 / max(len(d["runLabels"]), 1) * 3] * len(d["runLabels"])), 9)
+    pdf.output(path)
+
+
+def act_make_compare_package(body):
+    """Builds a comparison package from the runs picked on the Compare tab:
+    mentor-packages/Comparisons/<date> <name>/ with <date> <name>.pdf,
+    images/, data/, and <date> <name>.zip (to send) in the same folder."""
+    global last_package
+    try:
+        import fpdf  # noqa: F401  (only checking it is installed)
+    except ImportError:
+        raise ValueError("The PDF add-on is not installed on this Mac yet. In Terminal type: zaya  then  uv sync  "
+                         "then quit and reopen Zaya.")
+    d = act_compare(body)       # same numbers as the Compare tab (also checks the picks)
+
+    # A fresh "<date> <name>" folder; " 2", " 3"... if the name is used today.
+    title = package_name(body.get("name"))
+    cmp_dir = os.path.join(PACKAGES_DIR, "Comparisons")
+    os.makedirs(cmp_dir, exist_ok=True)
+    base = f"{datetime.now():%Y-%m-%d} {title}"
+    name, n = base, 2
+    while os.path.exists(os.path.join(cmp_dir, name)):
+        name, n = f"{base} {n}", n + 1
+    folder = os.path.join(cmp_dir, name)
+    img_dir, data_dir = os.path.join(folder, "images"), os.path.join(folder, "data")
+    os.makedirs(img_dir)
+    os.makedirs(data_dir)
+
+    # 1. The profit-over-time chart drawn on the page.
+    chart_path = None
+    if body.get("chart"):
+        chart_path = os.path.join(img_dir, "profit-over-time.png")
+        save_png(body["chart"], chart_path)
+
+    # 2. Data: the side-by-side table, the settings that differ, and every run's trades.
+    cols = d["columns"]
+    table = pd.DataFrame({f"{i}. {c['label']}": [compare_value_text(c["stats"].get(key), how)
+                                                 for _, key, how, _ in COMPARE_ROWS]
+                          for i, c in enumerate(cols, 1)}, index=[label for label, _, _, _ in COMPARE_ROWS])
+    table.to_csv(os.path.join(data_dir, "comparison.csv"), index_label="Number")
+    diff = pd.DataFrame([[s["name"], *s["values"]] for s in d["settingsDiffer"]],
+                        columns=["Setting", *[f"{i}. {lbl}" for i, lbl in enumerate(d["runLabels"], 1)]])
+    diff.to_csv(os.path.join(data_dir, "settings-differences.csv"), index=False)
+    for i, p in enumerate(body["runs"], 1):
+        st = get_strategy({"strategy": p["strategy"]})
+        trades = load_trades(st, os.path.join(ARCHIVE_DIR, st["key"], str(p["id"])))
+        safe = re.sub(r"[^A-Za-z0-9]+", "-", d["runLabels"][i - 1]).strip("-").lower()[:50]
+        trades.to_csv(os.path.join(data_dir, f"run-{i}-{safe}-trades.csv"), index=False)
+
+    # 3. The PDF, named like the package so it is easy to find on an iPad.
+    pdf_path = os.path.join(folder, name + ".pdf")
+    build_compare_pdf(pdf_path, d, chart_path, name)
+
+    # 4. Zip it (built next to the folder, then moved inside, like the other packages).
+    built = shutil.make_archive(folder, "zip", cmp_dir, name)
+    zip_path = os.path.join(folder, name + ".zip")
+    shutil.move(built, zip_path)
+    last_package = {"zip": zip_path, "pdf": pdf_path}
+    index = read_json(PACKAGE_INDEX, [])
+    index.append({"strategy": "compare", "run": None, "runs": body["runs"], "name": name,
+                  "zip": os.path.relpath(zip_path, PACKAGES_DIR), "pdf": os.path.relpath(pdf_path, PACKAGES_DIR),
+                  "made": datetime.now().strftime("%Y-%m-%d %H:%M")})
+    write_json(PACKAGE_INDEX, index)
+    size_mb = os.path.getsize(zip_path) / 1_000_000
+    where = f"mentor-packages/Comparisons/{name}/{name}.zip"
+    return {"message": f"Comparison package ready: {where} ({size_mb:.1f} MB).", "name": name, "where": where}
 
 
 # ==================== Written analysis ("What the results say") ====================
@@ -1209,7 +1642,8 @@ def build_pdf(path, st, res, last_run, starred, trade_images, chart_images, sett
 
     heading(pdf, "This run")
     if last_run:
-        body_text(pdf, f"Run on {last_run['when']}. Why: {last_run.get('note') or '(no note)'}", 10)
+        body_text(pdf, f"Run on {last_run['when']}. Variation: {last_run.get('variation') or '(none)'}. "
+                       f"Why: {last_run.get('note') or '(no note)'}", 10)
         changed = last_run.get("changed") or {}
         if changed:
             body_text(pdf, "Settings changed since the run before: " +
@@ -1372,6 +1806,7 @@ def act_make_package(body):
     if body.get("run"):
         with open(os.path.join(data_dir, "settings-used.txt"), "w", encoding="utf-8") as f:
             f.write(f"# Settings used by the run on {run_entry['when']}\n")
+            f.write(f"# Variation: {run_entry.get('variation') or '(none)'}\n")
             for item in settings_list:
                 f.write(f"{item['name']} = {item['value']!r}\n")
     else:
@@ -1455,7 +1890,7 @@ def act_load(body):
             "strategies": [{"key": k, "name": v["name"], "detail": v["detail"], "folder": v["folder"]}
                            for k, v in STRATEGIES.items()],
             "results": res, "analysis": current_analysis(st, res), "history": history(st), "git": git_info(),
-            "settings": read_settings(st)}
+            "settings": read_settings(st), "variations": variations_info(st)}
 
 
 def act_star(body):
@@ -1531,7 +1966,12 @@ def act_trade_chart(body):
 
 
 def act_save_settings(body):
-    return save_settings(body.get("changes"), get_strategy(body))
+    """Saves the edited settings, then copies them into the active variation."""
+    st = get_strategy(body)
+    out = save_settings(body.get("changes"), st)
+    name = sync_active_variation(st)
+    out["message"] += f" Also saved to the variation \"{name}\"."
+    return out
 
 
 def act_run_backtest(body):
@@ -1594,6 +2034,12 @@ ACTIONS = {
     "sampleTrades": act_sample_trades,
     "runResults": act_run_results,
     "deleteRun": act_delete_run,
+    "chooseVariation": act_choose_variation,
+    "saveVariationAs": act_save_variation_as,
+    "deleteVariation": act_delete_variation,
+    "compareList": act_compare_list,
+    "compare": act_compare,
+    "makeComparePackage": act_make_compare_package,
     "openPackage": act_open_package,
     "quit": act_quit,
 }
