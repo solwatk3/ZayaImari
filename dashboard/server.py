@@ -2091,8 +2091,8 @@ class Handler(BaseHTTPRequestHandler):
         last_used = time.time()
         try:
             size = int(self.headers.get("Content-Length") or 0)
-            # Normal button presses are small. Only the package carries big chart images.
-            if size > (PACKAGE_BODY_LIMIT if m.group(1) == "makePackage" else 100000):
+            # Normal button presses are small. Only the packages carry big chart images.
+            if size > (PACKAGE_BODY_LIMIT if m.group(1) in ("makePackage", "makeComparePackage") else 100000):
                 raise ValueError("Too much data.")
             body = json.loads(self.rfile.read(size) or b"{}")
             result = ACTIONS[m.group(1)](body)
