@@ -53,12 +53,15 @@ def to_tick(price):
 # Opening a trade
 # ---------------------------------------------------------------
 
-def open_trade(signal_row, candle):
+def open_trade(signal_row, candle, is_long=None, cross_time=None):
     """
     Try to open a trade at this candle's open, using the signal candle's
     swing for the stop. Returns (trade, None) or (None, reason skipped).
+    Retest entries pass is_long (the touch candle is not a crossover) and
+    cross_time (the crossover that started the setup).
     """
-    is_long = bool(signal_row.long_signal)
+    if is_long is None:
+        is_long = bool(signal_row.long_signal)
     side = "long" if is_long else "short"
     direction = 1 if is_long else -1
 
@@ -82,10 +85,14 @@ def open_trade(signal_row, candle):
     reason = (f"{'Closed above' if is_long else 'Closed below'} 9 EMA; "
               f"9 {'>' if is_long else '<'} 21 {'>' if is_long else '<'} 50; "
               f"close {'above' if is_long else 'below'} VWAP")
+    if s.ENTRY_MODE != "crossover":
+        reason = (f"Retest of the 9 EMA ({s.ENTRY_MODE.replace('retest_', '')}) after the crossover at "
+                  f"{cross_time.strftime('%H:%M')}; " + reason.split('; ', 1)[1])
     trade = {
         "side": side,
         "direction": direction,
         "signal_time": signal_row.timestamp,
+        "cross_time": cross_time if cross_time is not None else signal_row.timestamp,   # crossover that started it
         "entry_time": candle.timestamp,
         "raw_entry": raw_entry,
         "entry": fill,
@@ -200,6 +207,7 @@ def close_trade(trade, raw_exit, exit_time, reason, label):
         "symbol": label,
         "side": trade["side"],
         "signal_time": trade["signal_time"],
+        "cross_time": trade["cross_time"],
         "entry_time": trade["entry_time"],
         "exit_time": exit_time,
         "contracts": c,
@@ -232,6 +240,65 @@ def close_trade(trade, raw_exit, exit_time, reason, label):
 
 
 # ---------------------------------------------------------------
+# Retest entries (ENTRY_MODE = retest_touch or retest_rejection)
+# ---------------------------------------------------------------
+
+def retest_step(setup, candle, i):
+    """
+    Called when candle number i closes (only while no trade is open or
+    waiting). Moves a retest setup along, one candle at a time.
+    Returns (setup, entry). entry is None, or (is_long, crossover time)
+    when the next candle's open should be the entry.
+
+    Rules (longs; shorts are the mirror):
+      1. A crossover signal starts a setup (only if none is active, so a
+         re-cross during a setup does not restart it or its clock).
+      2. On every later candle the setup is CANCELLED if: it is a new day,
+         the window is over (more than RETEST_WINDOW_CANDLES candles after
+         the crossover), a crossover the other way appears, or the close
+         breaks the setup (9 > 21 > 50 lost, close below VWAP, or close
+         below the 21 EMA).
+      3. Price must first move away: one candle completely above the 9 EMA
+         (its low above the 9 EMA).
+      4. Then a candle whose low touches the 9 EMA (at or below it) is the
+         retest. retest_touch: enter. retest_rejection: enter only if that
+         candle also closes above the 9 EMA and is green; otherwise keep
+         waiting for a later touch inside the window.
+      5. One trade per crossover: the setup ends when it gives an entry.
+    """
+    if setup is not None:
+        d = setup["direction"]
+        n = i - setup["index"]                    # candles since the crossover candle
+        if d == 1:
+            aligned = candle.ema_fast > candle.ema_mid > candle.ema_slow
+            opposite = bool(candle.short_signal)
+        else:
+            aligned = candle.ema_fast < candle.ema_mid < candle.ema_slow
+            opposite = bool(candle.long_signal)
+        # NaN VWAP makes this False, which cancels (no VWAP = no setup).
+        valid = aligned and (candle.close - candle.vwap) * d > 0 and (candle.close - candle.ema_mid) * d > 0
+        if candle.day != setup["day"] or n > s.RETEST_WINDOW_CANDLES or opposite or not valid:
+            setup = None                          # cancelled, or the window ran out
+        elif not setup["moved_away"]:
+            beyond = candle.low > candle.ema_fast if d == 1 else candle.high < candle.ema_fast
+            if beyond:
+                setup["moved_away"] = True        # a whole candle past the 9 EMA
+        else:
+            touched = candle.low <= candle.ema_fast if d == 1 else candle.high >= candle.ema_fast
+            confirmed = True
+            if s.ENTRY_MODE == "retest_rejection":
+                # Closes back past the 9 EMA in the trade direction, green for longs / red for shorts.
+                confirmed = (candle.close - candle.ema_fast) * d > 0 and (candle.close - candle.open) * d > 0
+            if touched and confirmed:
+                return None, (d == 1, setup["cross_time"])
+    # A new crossover starts a setup when none is active (also right after a cancel).
+    if setup is None and (candle.long_signal or candle.short_signal):
+        setup = {"direction": 1 if candle.long_signal else -1, "index": i, "day": candle.day,
+                 "cross_time": candle.timestamp, "moved_away": False}
+    return setup, None
+
+
+# ---------------------------------------------------------------
 # The main loop
 # ---------------------------------------------------------------
 
@@ -248,6 +315,11 @@ def run_backtest(symbol, table):
     daily = {}                 # day -> net profit so far
     position = None            # the open trade, or None
     pending = None             # signal candle waiting to be filled next candle
+    pending_long = None        # its direction (retest touch candles are not crossovers)
+    pending_cross = None       # the crossover that started it
+    setup = None               # a retest setup in progress (retest modes only)
+    if s.ENTRY_MODE not in ("crossover", "retest_touch", "retest_rejection"):
+        raise ValueError(f"ENTRY_MODE must be crossover, retest_touch or retest_rejection, not {s.ENTRY_MODE!r}")
 
     for i, candle in enumerate(rows):
         day_net = daily.setdefault(candle.day, 0.0)
@@ -257,7 +329,7 @@ def run_backtest(symbol, table):
         if pending is not None:
             if (position is None and candle.day == pending.day and in_window(candle.day)
                     and s.ENTRY_WINDOW_START <= candle.clock <= s.ENTRY_WINDOW_END):
-                position, why = open_trade(pending, candle)
+                position, why = open_trade(pending, candle, pending_long, pending_cross)
                 if why:
                     skipped[why] = skipped.get(why, 0) + 1
             pending = None
@@ -288,11 +360,21 @@ def run_backtest(symbol, table):
 
         # C. Look for a new signal when this candle closes.
         limit_hit = s.DAILY_LOSS_LIMIT and daily[candle.day] <= -s.DAILY_LOSS_LIMIT
-        if position is None and pending is None and (candle.long_signal or candle.short_signal):
-            if limit_hit:
-                skipped["daily loss limit"] = skipped.get("daily loss limit", 0) + 1
-            else:
-                pending = candle
+        if s.ENTRY_MODE == "crossover":
+            # Original rule: enter right after the crossover.
+            if position is None and pending is None and (candle.long_signal or candle.short_signal):
+                if limit_hit:
+                    skipped["daily loss limit"] = skipped.get("daily loss limit", 0) + 1
+                else:
+                    pending, pending_long, pending_cross = candle, bool(candle.long_signal), candle.timestamp
+        elif position is None and pending is None:
+            # Retest rules (see retest_step). Crossovers while a trade is open are skipped.
+            setup, entry = retest_step(setup, candle, i)
+            if entry is not None:
+                if limit_hit:
+                    skipped["daily loss limit"] = skipped.get("daily loss limit", 0) + 1
+                else:
+                    pending, (pending_long, pending_cross) = candle, entry
 
     trades = pd.DataFrame(trades)
     # Only days inside the test window (see test_window.py).
@@ -352,6 +434,7 @@ def main():
     os.makedirs(RESULTS_FOLDER, exist_ok=True)
     print("Running EMA crossing backtest (1-minute candles)...")
     print(f"Trades taken from {window_text()}")
+    print(f"Entry mode: {s.ENTRY_MODE}" + (f" (retest window {s.RETEST_WINDOW_CANDLES} candles)" if s.ENTRY_MODE != "crossover" else ""))
     if s.QQQ_TO_MNQ:
         print(f"Note: QQQ prices x {s.QQQ_TO_MNQ} stand in for MNQ until real MNQ data is added.")
 

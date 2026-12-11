@@ -57,6 +57,21 @@ EMA_SLOW = 50
 VWAP_RESET_TIME = "08:30"
 
 # ---------------------------------------------------------------
+# ENTRY (how the bot gets in after a 9 EMA crossover)
+# ---------------------------------------------------------------
+
+# crossover = enter at the next candle's open right after the crossover (original rule).
+# retest_touch = after the crossover, wait for one candle completely past the 9 EMA,
+# then a candle that touches the 9 EMA again; enter at the next candle's open (Version A).
+# retest_rejection = same, but the touch candle must also close back past the 9 EMA in
+# the trade direction and be green for longs / red for shorts (Version B).
+ENTRY_MODE = "retest_touch"
+
+# Retest modes only: the touch must happen within this many candles after the
+# crossover candle (6 = 30 minutes, 12 = 60 minutes on 5-minute candles).
+RETEST_WINDOW_CANDLES = 6
+
+# ---------------------------------------------------------------
 # STOP-LOSS (swing-based)
 # ---------------------------------------------------------------
 
@@ -84,7 +99,7 @@ TRAIL_BY_R = 1.0
 
 # Profit level (in R) where the trailing stop STARTS following price.
 # 2.0 = the original rule (trail only after +2R). 1.0 = trail from +1R.
-TRAIL_START_AT_R = 1.0
+TRAIL_START_AT_R = 2.0
 
 # Close the whole trade as soon as price reaches this much profit (in R).
 # 0 = off (the original rule: no profit target, let the trailing stop run).

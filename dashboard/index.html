@@ -253,6 +253,18 @@
   .set-row input[type=checkbox] { width: auto; width: 18px; height: 18px; }
   .toggle { display: flex; gap: 8px; align-items: center; }
   @media (max-width: 900px) { .set-row { grid-template-columns: 1fr; } }
+  .var-bar .spacer { flex: 1; }
+  #setSearch { width: 210px; }
+  #varPick { max-width: 280px; }
+  .set-row.edited { box-shadow: inset 4px 0 0 var(--gold); background: #FFFDF5; }
+  .set-row .pin { border: none; background: none; padding: 0 6px 0 0; font-size: 16px; color: var(--gold); cursor: pointer; vertical-align: -1px; }
+  .set-row .pin:hover { transform: scale(1.15); }
+  .key-card h2 .count, .all-head .count { font-weight: normal; }
+  details.set-sec .sec-sub { color: var(--muted); font-weight: normal; font-size: 12px; }
+  details.set-sec .sec-sum { color: var(--muted); font-weight: normal; font-size: 12.5px; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+  details.set-sec[open] .sec-sum { display: none; }
+  .all-head { display: flex; align-items: center; gap: 10px; margin: 6px 0 12px; }
+  .all-head h2 { margin: 0; font-size: 16px; }
   #saveBar { display: none; position: fixed; left: 0; right: 0; bottom: 0; background: var(--dark); color: var(--light); padding: 12px 32px; align-items: center; gap: 12px; z-index: 5; }
   #saveBar.on { display: flex; }
   #saveBar .spacer { flex: 1; }
@@ -284,6 +296,15 @@
   .spin { width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--gold); border-radius: 50%; animation: spin .8s linear infinite; display: none; }
   .job.running .spin { display: inline-block; }
   @keyframes spin { to { transform: rotate(360deg); } }
+  .vb-group { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 10px; background: var(--light); }
+  .vb-group > summary { padding: 8px 12px; cursor: pointer; font-weight: 600; display: flex; gap: 10px; align-items: center; }
+  .vb-group > summary .spacer { flex: 1; }
+  .vb-row { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--line); }
+  .vb-row .vb-name { flex: 1; min-width: 0; }
+  .vb-row .vb-note { font-size: 12px; color: var(--muted); }
+  .vb-row.archived .vb-name { opacity: 0.6; }
+  .vb-active { font-size: 11px; background: var(--gold); color: var(--dark); border-radius: 6px; padding: 1px 6px; margin-left: 6px; }
+  .batch-group { border-top: 1px solid var(--line); padding-top: 6px; margin-top: 6px; }
   .batch-pick label { display: flex; gap: 8px; align-items: center; padding: 4px 0; font-weight: normal; }
   .batch-list td, .batch-list th { padding: 6px 10px; }
   .job-ok { color: var(--green); font-weight: 700; }
@@ -378,23 +399,17 @@
   <!-- ===== Settings tab ===== -->
   <section class="tab" id="tab-settings">
     <!-- Variation menu: named sets of settings for this strategy -->
+    <!-- One row: pick / organize variations, find a setting, save -->
     <div class="var-bar">
       <label for="varPick"><b>Variation</b></label>
       <select id="varPick" onchange="chooseVariation(this.value)"></select>
-      <button onclick="renameVariation()">Rename</button>
+      <button onclick="openVariationBrowser()" title="Every variation by group: search, sort, rename, move, archive, delete">&#128450; Browse</button>
       <button onclick="saveVariationAs()">Save as new variation</button>
-      <button class="danger" onclick="deleteVariation()">Delete a variation</button>
-      <button onclick="showTab('compare')">Compare runs</button>
-      <span class="sub" id="varNote"></span>
-    </div>
-    <div class="bar">
-      <span class="sub">Changes here go into <b id="settingsFile">backtest/settings.py</b>. Nothing runs until you press Run backtest.</span>
-      <div class="spacer"></div>
-      <button onclick="setAllSections(true)">Open all</button>
-      <button onclick="setAllSections(false)">Close all</button>
-      <button onclick="doAction('openSettings')">Open in VS Code</button>
+      <span class="spacer"></span>
+      <input type="text" id="setSearch" placeholder="Find a setting (e.g. slippage)" oninput="setSearchChanged(this.value)" aria-label="Find a setting">
       <button class="primary" id="saveSettingsTop" onclick="saveSettings()" disabled>Save settings</button>
     </div>
+    <div class="sub" style="margin:-4px 0 14px"><span id="varNote"></span> Save settings writes your edits to <b id="settingsFile">backtest/settings.py</b> and the active variation.</div>
     <div id="settingsBody"></div>
   </section>
 
@@ -1358,23 +1373,96 @@
       .replace(/\b(qqq|mnq|ema|vwap)\b/gi, function (w) { return w.toUpperCase(); });
   }
 
+  var setSearch = '';     // text in "Find a setting"
+  var DOT = ' ' + String.fromCharCode(183) + ' ';   // middle dot between summary items
+
+  // "Entry (How The Bot Gets In After A 9 Ema Crossover)" -> title "Entry",
+  // note "How the bot gets in after a 9 EMA crossover".
+  function sectionTitle(sec) {
+    var fix = function (s) { return s.replace(/\b(ema|vwap|mnq|qqq|bos|ct)\b/gi, function (w) { return w.toUpperCase(); }); };
+    var i = sec.indexOf(' (');
+    if (i < 0) return { main: fix(sec), sub: '' };
+    var sub = sec.slice(i + 2).replace(/\)$/, '').toLowerCase();
+    sub = sub.replace(/^r\b/, 'R');
+    return { main: fix(sec.slice(0, i)), sub: fix(sub.charAt(0).toUpperCase() + sub.slice(1)) };
+  }
+
+  // Strategy levers first, rarely-touched sections last. Unknown sections keep their file order.
+  function sectionRank(main) {
+    var m = main.toLowerCase(), order = ['entry', 'profit', 'exit', 'stop', 'target', 'safety', 'risk', 'limit', 'setup', 'indicator', 'trading hours', 'market', 'contract'];
+    for (var i = 0; i < order.length; i++) if (m.indexOf(order[i]) >= 0) return i;
+    return 9.5;
+  }
+
+  // A value as short text for the section summaries.
+  function shortValue(s) {
+    var v = s.name in edits ? edits[s.name] : s.value;
+    if (s.type === 'bool') return v ? 'On' : 'Off';
+    if (v == null || v === '') return 'empty';
+    return Array.isArray(v) ? v.join(', ') : String(v);
+  }
+
+  // One setting: star (pin), name, help and its box. Gold edge = edited, not saved yet.
+  function settingRow(s, showSection) {
+    var pinned = D.pins.indexOf(s.name) >= 0;
+    return '<div class="set-row' + (s.name in edits ? ' edited' : '') + '"><div><div class="name">' +
+      '<button class="pin" onclick="togglePin(\'' + s.name + '\')" title="' + (pinned ? 'Unpin from Key settings' : 'Pin to Key settings') + '" aria-label="' +
+      (pinned ? 'Unpin ' : 'Pin ') + esc(niceName(s.name)) + '">' + (pinned ? '&#9733;' : '&#9734;') + '</button>' + esc(niceName(s.name)) + '</div>' +
+      '<div class="code">' + esc(s.name) + '</div>' +
+      (showSection ? '<div class="code">in ' + esc(sectionTitle(s.section).main) + '</div>' : '') +
+      '</div><div class="help">' + esc(s.help) + '</div><div>' + settingInput(s) + '</div></div>';
+  }
+
   function drawSettings() {
-    var bySection = {};
-    D.settings.forEach(function (s) { (bySection[s.section] = bySection[s.section] || []).push(s); });
+    D.pins = D.pins || [];       // an older server sends no pins
     var html = '';
-    Object.keys(bySection).forEach(function (sec) {
-      var list = bySection[sec];
+    var q = setSearch.trim().toLowerCase();
+    if (q) {
+      // Find a setting: every match in one list, wherever it lives.
+      var hits = D.settings.filter(function (s) {
+        return (niceName(s.name) + ' ' + s.name + ' ' + s.help + ' ' + s.section).toLowerCase().indexOf(q) >= 0;
+      });
+      html = '<div class="card"><h2>Settings matching "' + esc(setSearch.trim()) + '" <span class="count">' + hits.length + '</span></h2>' +
+        (hits.length ? hits.map(function (s) { return settingRow(s, true); }).join('') : '<div class="empty">No setting matches. Try another word.</div>') + '</div>';
+      document.getElementById('settingsBody').innerHTML = html;
+      drawSaveBar();
+      return;
+    }
+    // 1. Key settings: the pinned ones, always open, in pin order.
+    var pinned = D.pins.map(function (n) { return D.settings.filter(function (s) { return s.name === n; })[0]; }).filter(Boolean);
+    // Collapsible like the sections; stays open if a pinned setting has unsaved changes.
+    var keyChanged = pinned.filter(function (s) { return s.name in edits; }).length;
+    var keyOpen = keyChanged > 0 || openSections()['__key'] !== false;     // open unless you closed it
+    var keySummary = pinned.map(function (s) { return niceName(s.name) + ': ' + shortValue(s); }).join(DOT);
+    html += '<details class="card set-sec key-card" data-sec="__key"' + (keyOpen ? ' open' : '') + '>' +
+      '<summary><span>&#9733; Key settings <span class="sec-sub">pinned for testing &middot; click &#9733; to unpin, &#9734; on any setting below to pin it</span></span>' +
+      '<span class="sec-sum">' + esc(keySummary) + '</span>' +
+      (keyChanged ? '<span class="changed-badge">' + keyChanged + ' changed</span>' : '') + '</summary>' +
+      (pinned.length ? pinned.map(function (s) { return settingRow(s, true); }).join('')
+        : '<div class="empty">Nothing pinned yet. Click &#9734; next to any setting below to keep it here.</div>') + '</details>';
+    // 2. All settings, by section (most-used first). Closed sections show their values.
+    html += '<div class="all-head"><h2>All settings</h2><span class="count sub">' + D.settings.length + ' settings</span><span style="flex:1"></span>' +
+      '<button class="small" onclick="setAllSections(true)">Open all</button><button class="small" onclick="setAllSections(false)">Close all</button>' +
+      '<button class="small" onclick="doAction(\'openSettings\')">Open in VS Code</button></div>';
+    var bySection = {}, order = [];
+    D.settings.forEach(function (s) {
+      if (!bySection[s.section]) { bySection[s.section] = []; order.push(s.section); }
+      bySection[s.section].push(s);
+    });
+    var fileOrder = order.slice();
+    order.sort(function (a, b) { return (sectionRank(sectionTitle(a).main) - sectionRank(sectionTitle(b).main)) || (fileOrder.indexOf(a) - fileOrder.indexOf(b)); });
+    order.forEach(function (sec) {
+      var list = bySection[sec], title = sectionTitle(sec);
       var changed = list.filter(function (s) { return s.name in edits; }).length;
       // A section with unsaved changes always stays open, so nothing is hidden by accident.
       var open = changed > 0 || openSections()[sec] === true;
+      var summary = list.slice(0, 4).map(function (s) { return niceName(s.name) + ': ' + shortValue(s); }).join(DOT) +
+        (list.length > 4 ? DOT + '+' + (list.length - 4) + ' more' : '');
       html += '<details class="card set-sec" data-sec="' + esc(sec) + '"' + (open ? ' open' : '') + '>' +
-        '<summary>' + esc(sec) + ' <span class="count">' + list.length + ' setting' + (list.length === 1 ? '' : 's') + '</span>' +
-        (changed ? '<span class="changed-badge">' + changed + ' changed</span>' : '') + '</summary>';
-      list.forEach(function (s) {
-        html += '<div class="set-row"><div><div class="name">' + esc(niceName(s.name)) + '</div><div class="code">' + esc(s.name) + '</div></div>' +
-          '<div class="help">' + esc(s.help) + '</div><div>' + settingInput(s) + '</div></div>';
-      });
-      html += '</details>';
+        '<summary><span>' + esc(title.main) + (title.sub ? ' <span class="sec-sub">' + esc(title.sub) + '</span>' : '') + '</span>' +
+        '<span class="sec-sum">' + esc(summary) + '</span>' +
+        (changed ? '<span class="changed-badge">' + changed + ' changed</span>' : '') + '</summary>' +
+        list.map(function (s) { return settingRow(s, false); }).join('') + '</details>';
     });
     document.getElementById('settingsBody').innerHTML = html;
     // Remember each section's open/closed state when you click its title.
@@ -1384,6 +1472,18 @@
       });
     });
     drawSaveBar();
+  }
+
+  // Find a setting box.
+  function setSearchChanged(v) { setSearch = v; drawSettings(); }
+
+  // Pins or unpins a setting (saved for this strategy), then redraws.
+  function togglePin(name) {
+    var pins = D.pins.slice(), i = pins.indexOf(name);
+    if (i >= 0) pins.splice(i, 1); else pins.push(name);
+    D.pins = pins;
+    drawSettings();
+    api('savePins', { pins: pins }).catch(function (e) { showMsg('err', e.message); load(); });
   }
 
   // The right kind of box for each setting.
@@ -1430,7 +1530,10 @@
   // Open all / Close all buttons.
   function setAllSections(open) {
     var st = {};
-    document.querySelectorAll('#settingsBody details.set-sec').forEach(function (d) { d.open = open; st[d.dataset.sec] = open; });
+    document.querySelectorAll('#settingsBody details.set-sec').forEach(function (d) {
+      if (d.dataset.sec === '__key') { st.__key = d.open; return; }     // Key settings keeps its own state
+      d.open = open; st[d.dataset.sec] = open;
+    });
     saveOpenSections(st);
   }
 
@@ -1458,12 +1561,22 @@
   // Fills the Variation menu and warns if the settings file drifted from it.
   function drawVariations() {
     var v = D.variations;
-    document.getElementById('varPick').innerHTML = v.names.map(function (n) {
-      return '<option' + (n === v.active ? ' selected' : '') + '>' + esc(n) + '</option>';
+    // An older server (started before groups existed) sends no groups: show one plain list and ask for a restart.
+    if (!v.groupOrder) {
+      v.groupOrder = ['All variations']; v.groups = {}; v.archived = []; v.notes = v.notes || {};
+      v.names.forEach(function (n) { v.groups[n] = 'All variations'; });
+      showMsg('info', 'The dashboard was updated. Click Quit, then open Zaya from Spotlight again to see groups.');
+    }
+    // One heading per group (in group order). Archived variations are hidden unless active.
+    document.getElementById('varPick').innerHTML = v.groupOrder.map(function (g) {
+      var names = v.names.filter(function (n) { return v.groups[n] === g && (v.archived.indexOf(n) < 0 || n === v.active); });
+      if (!names.length) return '';
+      return '<optgroup label="' + esc(g) + '">' + names.map(function (n) {
+        return '<option value="' + esc(n) + '"' + (n === v.active ? ' selected' : '') + '>' + esc(n) + '</option>';
+      }).join('') + '</optgroup>';
     }).join('');
     document.getElementById('varNote').innerHTML = v.differs.length
-      ? 'The settings file no longer matches this variation (' + esc(v.differs.join(', ')) + '). Press Save settings to update the variation.'
-      : 'Pick a variation to load its settings. You can still edit them below; Save settings updates the variation.';
+      ? '<b style="color:var(--red)">The settings file no longer matches this variation (' + esc(v.differs.join(', ')) + ').</b>' : '';
   }
 
   // Switches to another variation (asks first if there are unsaved edits).
@@ -1486,11 +1599,13 @@
       '<p>Saves every current setting' + (n ? ', including your <b>' + n + ' unsaved change' + (n === 1 ? '' : 's') + '</b>,' : '') +
       ' under a new name and makes it the active variation. "' + esc(D.variations.active) + '" stays as it was.</p>' +
       '<label>Name</label><input type="text" id="varName" maxlength="40" placeholder="e.g. Trail from 1R, no target">' +
+      groupPickerHtml(D.variations.groups[D.variations.active]) +
       '<div class="buttons"><button onclick="closeDialog()">Cancel</button><button class="primary" id="varOk">Save variation</button></div>');
     document.getElementById('varOk').onclick = function () {
-      var name = document.getElementById('varName').value;
+      var name = document.getElementById('varName').value, group = readGroupPicker();
+      if (!group) { showMsg('info', 'Type a name for the new group.'); return; }
       closeDialog();
-      api('saveVariationAs', { name: name, changes: edits }).then(function (d) {
+      api('saveVariationAs', { name: name, changes: edits, group: group }).then(function (d) {
         edits = {};
         showMsg('ok', d.message);
         return load();
@@ -1499,8 +1614,8 @@
   }
 
   // Renames the variation picked in the menu. Past runs in History follow the new name.
-  function renameVariation() {
-    var old = D.variations.active;
+  function renameVariation(which, thenBrowse) {
+    var old = which || D.variations.active;
     openDialog('<h3>Rename this variation</h3>' +
       '<label>New name for "' + esc(old) + '"</label><input type="text" id="varNewName" maxlength="40" value="' + esc(old) + '">' +
       '<p class="sub">Past runs in History, Compare and the run list switch to the new name. Packages you already made keep the old one.</p>' +
@@ -1509,9 +1624,213 @@
     document.getElementById('varRenOk').onclick = function () {
       var name = document.getElementById('varNewName').value;
       closeDialog();
-      api('renameVariation', { old: old, name: name }).then(function (d) { showMsg('ok', d.message); load(); })
-        .catch(function (e) { showMsg('err', e.message); });
+      api('renameVariation', { old: old, name: name }).then(function (d) {
+        showMsg('ok', d.message);
+        return load().then(function () { if (thenBrowse) openVariationBrowser(); });
+      }).catch(function (e) { showMsg('err', e.message); });
     };
+  }
+
+  // ---------- Organizing variations (groups, Browse panel, archive) ----------
+
+  // Group drop-down for dialogs: existing groups plus "New group...".
+  function groupPickerHtml(current) {
+    var groups = D.variations.groupOrder.filter(function (g) { return g !== 'Ungrouped'; });
+    return '<label>Group</label><select id="grpPick" onchange="document.getElementById(\'grpNewBox\').style.display = this.value === \'__new\' ? \'\' : \'none\'">' +
+      groups.map(function (g) { return '<option' + (g === current ? ' selected' : '') + '>' + esc(g) + '</option>'; }).join('') +
+      '<option value="Ungrouped"' + (current === 'Ungrouped' || !groups.length ? ' selected' : '') + '>Ungrouped</option>' +
+      '<option value="__new">New group...</option></select>' +
+      '<div id="grpNewBox" style="display:none;margin-top:6px"><input type="text" id="grpNew" maxlength="40" placeholder="e.g. Time-of-day tests (Dec 15)"></div>';
+  }
+  function readGroupPicker() {
+    var v = document.getElementById('grpPick').value;
+    return v === '__new' ? document.getElementById('grpNew').value.trim() : v;
+  }
+
+  var vbSearch = '', vbShowArchived = false;
+  var vbSort = 'group', vbKeepGroups = true;   // remembered while the page is open
+  var vbStats = null;                          // each variation's latest run (from the server)
+
+  // The Browse panel: every variation by group, with what makes it different,
+  // when it was made and how its latest run did. Sortable.
+  function openVariationBrowser() {
+    var sorts = [['group', 'Group order'], ['newest', 'Newest first'], ['oldest', 'Oldest first'], ['profit', 'Most profitable (latest run)'],
+                 ['pf', 'Best profit factor'], ['dd', 'Smallest drawdown'], ['name', 'Name A-Z']];
+    openDialog('<h3>Variations: ' + esc(D.strategies.filter(function (x) { return x.key === D.strategy; })[0].name) + '</h3>' +
+      '<div style="display:flex;gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap">' +
+      '<input type="text" id="vbSearchBox" placeholder="Search names, groups or settings" value="' + esc(vbSearch) + '" style="flex:1;min-width:220px">' +
+      '<select id="vbSortBox">' + sorts.map(function (s) { return '<option value="' + s[0] + '"' + (s[0] === vbSort ? ' selected' : '') + '>Sort: ' + s[1] + '</option>'; }).join('') + '</select>' +
+      '<button onclick="createGroup()">+ New group</button></div>' +
+      '<div style="display:flex;gap:16px;margin-bottom:10px">' +
+      '<label class="sub"><input type="checkbox" id="vbKeep"' + (vbKeepGroups ? ' checked' : '') + '> Keep groups</label>' +
+      '<label class="sub"><input type="checkbox" id="vbArch"' + (vbShowArchived ? ' checked' : '') + '> Show archived</label></div>' +
+      '<div id="vbWarn"></div><div id="vbList" style="max-height:58vh;overflow:auto"></div>' +
+      '<div class="buttons"><button onclick="closeDialog()">Close</button></div>', true);
+    var box = document.getElementById('vbSearchBox');
+    box.addEventListener('input', function () { vbSearch = box.value; drawVariationList(); });
+    document.getElementById('vbSortBox').addEventListener('change', function (e) { vbSort = e.target.value; drawVariationList(); });
+    document.getElementById('vbKeep').addEventListener('change', function (e) { vbKeepGroups = e.target.checked; drawVariationList(); });
+    document.getElementById('vbArch').addEventListener('change', function (e) { vbShowArchived = e.target.checked; drawVariationList(); });
+    drawVariationList();
+    box.focus();
+    // Latest-run results load in the background (a second or two the first time).
+    api('variationStats').then(function (d) { vbStats = d; if (document.getElementById('vbList')) drawVariationList(); })
+      .catch(function (e) { showMsg('err', e.message); });
+  }
+
+  // "2026-12-11 11:27" -> "Dec 11, 2026 11:27" (date only when no time was saved).
+  function niceDate(s) {
+    if (!s) return 'unknown';
+    var d = new Date(s.slice(0, 10) + 'T12:00:00');
+    var day = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    return s.length > 10 ? day + ' ' + s.slice(11, 16) : day;
+  }
+
+  // Sorting: returns a compare function for the chosen sort. Missing values go last.
+  function variationSorter() {
+    var v = D.variations, st = (vbStats && vbStats.stats) || {};
+    var num = function (n, f) { var x = st[n]; return x ? f(x) : null; };
+    var by = function (get, desc) {
+      return function (a, b) {
+        var x = get(a), y = get(b);
+        if (x === null && y === null) return v.names.indexOf(a) - v.names.indexOf(b);
+        if (x === null) return 1;
+        if (y === null) return -1;
+        if (x === y) return v.names.indexOf(a) - v.names.indexOf(b);
+        return (x < y ? -1 : 1) * (desc ? -1 : 1);
+      };
+    };
+    var created = function (n) { return v.created[n] || null; };
+    return {
+      group: function (a, b) { return v.names.indexOf(a) - v.names.indexOf(b); },
+      newest: by(created, true), oldest: by(created, false),
+      profit: by(function (n) { return num(n, function (x) { return x.net; }); }, true),
+      pf: by(function (n) { return num(n, function (x) { return x.profitFactor; }); }, true),
+      dd: by(function (n) { return num(n, function (x) { return x.drawdown; }); }, false),
+      name: function (a, b) { return a.localeCompare(b); }
+    }[vbSort];
+  }
+
+  // One variation's row.
+  function variationRowHtml(n, showGroup) {
+    var v = D.variations, arch = v.archived.indexOf(n) >= 0, active = n === v.active, j = esc(JSON.stringify(n));
+    var s = vbStats ? vbStats.stats[n] : undefined;
+    var run = s === undefined ? 'Loading latest run...' : s === null ? 'Not run yet (or its trades were not saved)'
+      : 'Last run ' + niceDate(s.when) + ' (dates: ' + s.window + '): <b style="color:' + (s.net > 0 ? 'var(--green)' : 'var(--red)') + '">' +
+        money(s.net) + '</b> &middot; PF ' + (s.profitFactor == null ? '-' : s.profitFactor.toFixed(2)) + ' &middot; drawdown ' +
+        money(s.drawdown) + ' (' + s.drawdownPct.toFixed(0) + '%) &middot; ' + s.trades.toLocaleString('en-US') + ' trades' + (s.edited ? ' (settings were edited)' : '');
+    return '<div class="vb-row' + (arch ? ' archived' : '') + '"><div class="vb-name"><b>' + esc(n) + '</b>' +
+      (active ? '<span class="vb-active">active</span>' : '') + (arch ? ' <span class="sub">(archived)</span>' : '') +
+      (showGroup ? ' <span class="var-tag">' + esc(v.groups[n]) + '</span>' : '') +
+      '<div class="vb-note">' + esc(v.notes[n] || '') + '</div>' +
+      '<div class="vb-note">Created ' + esc(niceDate(v.created[n])) + ' &middot; ' + run + '</div></div>' +
+      (active ? '' : '<button class="small primary" onclick="closeDialog(); chooseVariation(' + j + ')">Use</button>') +
+      '<button class="small" onclick="renameVariation(' + j + ', true)">Rename</button>' +
+      '<button class="small" onclick="moveVariation(' + j + ')">Move</button>' +
+      (active ? '' : '<button class="small" onclick="archiveVariation(' + j + ', ' + (!arch) + ')">' + (arch ? 'Bring back' : 'Archive') + '</button>') +
+      (active ? '' : '<button class="small danger" onclick="deleteVariationNamed(' + j + ')">Delete</button>') +
+      '</div>';
+  }
+
+  // Deletes one variation from Browse, after a clear "are you sure".
+  function deleteVariationNamed(name) {
+    openDialog('<h3>Delete "' + esc(name) + '"?</h3>' +
+      '<p>Its saved settings are removed. Past runs in History and your current settings are not changed. ' +
+      'If you only want it out of the way, Archive it instead (nothing is lost).</p>' +
+      '<div class="buttons"><button id="cancelBtn" onclick="openVariationBrowser()">Cancel</button>' +
+      '<button class="primary danger" id="delVarOk">Delete variation</button></div>');
+    document.getElementById('cancelBtn').focus();
+    document.getElementById('delVarOk').onclick = function () {
+      api('deleteVariation', { name: name }).then(function (d) {
+        showMsg('ok', d.message); return load().then(openVariationBrowser);
+      }).catch(function (e) { showMsg('err', e.message); });
+    };
+  }
+
+  function drawVariationList() {
+    var v = D.variations, q = vbSearch.trim().toLowerCase();
+    var shown = v.names.filter(function (n) {
+      var arch = v.archived.indexOf(n) >= 0;
+      return (vbShowArchived || !arch || n === v.active) &&
+        (!q || n.toLowerCase().indexOf(q) >= 0 || (v.notes[n] || '').toLowerCase().indexOf(q) >= 0 || v.groups[n].toLowerCase().indexOf(q) >= 0);
+    }).sort(variationSorter());
+    // Warn when a results-based sort compares runs made on different dates.
+    var perf = ['profit', 'pf', 'dd'].indexOf(vbSort) >= 0;
+    document.getElementById('vbWarn').innerHTML = perf && vbStats && !vbStats.sameWindow
+      ? '<div class="warnbox" style="margin:0 0 10px">These latest runs used <b>different test dates</b>, so this ranking is not apples to apples. ' +
+        'Run them together with Run several for a fair ranking.</div>' : '';
+    var html;
+    if (vbKeepGroups) {
+      html = v.groupOrder.map(function (g) {
+        var names = shown.filter(function (n) { return v.groups[n] === g; });
+        var total = v.names.filter(function (n) { return v.groups[n] === g; }).length;
+        var jg = esc(JSON.stringify(g));
+        if (!names.length && (q || total)) return '';     // hide groups with no matches (empty groups still show)
+        return '<details class="vb-group" open><summary>' + esc(g) + ' <span class="count sub">' + names.length + '</span><span class="spacer"></span>' +
+          (g !== 'Ungrouped' ? '<button class="small" onclick="event.preventDefault(); renameGroup(' + jg + ')">Rename group</button>' : '') +
+          (!total && g !== 'Ungrouped' ? '<button class="small danger" onclick="event.preventDefault(); deleteGroup(' + jg + ')">Delete group</button>' : '') +
+          '</summary>' + (names.length ? names.map(function (n) { return variationRowHtml(n, false); }).join('')
+            : '<div class="vb-row"><span class="sub">No variations yet. Use Move on a variation, or pick this group when you Save as new variation.</span></div>') +
+          '</details>';
+      }).join('');
+    } else {
+      html = shown.length ? '<div class="vb-group">' + shown.map(function (n) { return variationRowHtml(n, true); }).join('') + '</div>' : '';
+    }
+    document.getElementById('vbList').innerHTML = html || '<div class="empty">No variations match.</div>';
+  }
+
+  // Makes a new, empty group, then reopens Browse.
+  function createGroup() {
+    openDialog('<h3>New group</h3><label>Group name</label>' +
+      '<input type="text" id="grpMake" maxlength="40" placeholder="e.g. Time-of-day tests (Dec 15)">' +
+      '<p class="sub">It starts empty. Use Move on a variation, or pick it when you Save as new variation.</p>' +
+      '<div class="buttons"><button onclick="openVariationBrowser()">Cancel</button><button class="primary" id="grpMakeOk">Make group</button></div>');
+    document.getElementById('grpMakeOk').onclick = function () {
+      api('createGroup', { name: document.getElementById('grpMake').value }).then(function (d) {
+        showMsg('ok', d.message); return load().then(openVariationBrowser);
+      }).catch(function (e) { showMsg('err', e.message); });
+    };
+  }
+
+  // Deletes an empty group (the server refuses if it has variations), then reopens Browse.
+  function deleteGroup(name) {
+    api('deleteGroup', { name: name }).then(function (d) {
+      showMsg('ok', d.message); return load().then(openVariationBrowser);
+    }).catch(function (e) { showMsg('err', e.message); });
+  }
+
+  // Moves a variation to another group (or a new one), then reopens Browse.
+  function moveVariation(name) {
+    openDialog('<h3>Move "' + esc(name) + '"</h3>' + groupPickerHtml(D.variations.groups[name]) +
+      '<p class="sub">Only its group changes. Its settings and past runs stay the same.</p>' +
+      '<div class="buttons"><button onclick="openVariationBrowser()">Cancel</button><button class="primary" id="mvOk">Move</button></div>');
+    document.getElementById('mvOk').onclick = function () {
+      var group = readGroupPicker();
+      if (!group) { showMsg('info', 'Type a name for the new group.'); return; }
+      api('moveVariation', { name: name, group: group }).then(function (d) {
+        showMsg('ok', d.message); return load().then(openVariationBrowser);
+      }).catch(function (e) { showMsg('err', e.message); });
+    };
+  }
+
+  // Renames a group, then reopens Browse.
+  function renameGroup(old) {
+    openDialog('<h3>Rename the group "' + esc(old) + '"</h3>' +
+      '<label>New name</label><input type="text" id="grpRen" maxlength="40" value="' + esc(old) + '">' +
+      '<div class="buttons"><button onclick="openVariationBrowser()">Cancel</button><button class="primary" id="grpRenOk">Rename</button></div>');
+    document.getElementById('grpRen').select();
+    document.getElementById('grpRenOk').onclick = function () {
+      api('renameGroup', { old: old, name: document.getElementById('grpRen').value }).then(function (d) {
+        showMsg('ok', d.message); return load().then(openVariationBrowser);
+      }).catch(function (e) { showMsg('err', e.message); });
+    };
+  }
+
+  // Archives a variation (hides it from the menu, nothing deleted) or brings it back.
+  function archiveVariation(name, archive) {
+    api('archiveVariation', { name: name, archive: archive }).then(function (d) {
+      showMsg('ok', d.message); return load().then(openVariationBrowser);
+    }).catch(function (e) { showMsg('err', e.message); });
   }
 
   // Renames the strategy on screen. Only the name shown changes.
@@ -1915,10 +2234,19 @@
         '<p>Each ticked variation runs one after another with its own settings, all on the same test dates. ' +
         'Every run is saved to History. Your active variations are put back at the end.</p>' +
         '<div class="batch-pick">' + d.strategies.map(function (s) {
-          return '<div style="margin-bottom:8px"><b>' + esc(s.name) + '</b>' + s.variations.map(function (v) {
-            return '<label><input type="checkbox" class="bpick" data-strategy="' + esc(s.key) + '" data-variation="' + esc(v) + '"> ' + esc(v) +
+          var one = function (v) {
+            return '<label><input type="checkbox" class="bpick" data-strategy="' + esc(s.key) + '" data-variation="' + esc(v) + '" data-group="' + esc(s.groups[v]) + '"> ' + esc(v) +
               (v === s.active ? ' <span class="sub">(active now)</span>' : '') + '</label>';
-          }).join('') + '</div>';
+          };
+          var live = s.variations.filter(function (v) { return s.archived.indexOf(v) < 0; });
+          var arch = s.variations.filter(function (v) { return s.archived.indexOf(v) >= 0; });
+          return '<div style="margin-bottom:10px"><b>' + esc(s.name) + '</b>' + s.groupOrder.map(function (g) {
+            var vs = live.filter(function (v) { return s.groups[v] === g; });
+            if (!vs.length) return '';
+            return '<div class="batch-group"><label style="font-weight:600"><input type="checkbox" class="bgroup" data-strategy="' + esc(s.key) + '" data-group="' + esc(g) + '"> ' +
+              esc(g) + ' <span class="sub">(tick all ' + vs.length + ')</span></label><div style="padding-left:22px">' + vs.map(one).join('') + '</div></div>';
+          }).join('') + (arch.length ? '<details class="batch-group"><summary class="sub">Archived (' + arch.length + ')</summary><div style="padding-left:22px">' + arch.map(one).join('') + '</div></details>' : '') +
+          '</div>';
         }).join('') + '</div>' +
         windowFieldsHtml() +
         '<label>Name for this batch (optional, added to each run in History)</label>' +
@@ -1932,6 +2260,15 @@
       noteBox.addEventListener('input', function () { typed = noteBox.value.trim() !== ''; if (!typed) refresh(); });
       document.querySelectorAll('#dlgBody input.bpick, #winStart, #winEnd').forEach(function (el) {
         el.addEventListener('change', refresh);
+      });
+      // A group box ticks or unticks every (non-archived) variation in that group.
+      document.querySelectorAll('#dlgBody input.bgroup').forEach(function (gb) {
+        gb.addEventListener('change', function () {
+          document.querySelectorAll('#dlgBody .batch-group:not(details) input.bpick').forEach(function (b) {
+            if (b.dataset.strategy === gb.dataset.strategy && b.dataset.group === gb.dataset.group) b.checked = gb.checked;
+          });
+          refresh();
+        });
       });
       refresh();
       document.getElementById('batchOk').onclick = function () {

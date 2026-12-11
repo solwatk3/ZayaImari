@@ -1,0 +1,11 @@
+{
+  "ema": [
+    "RETEST_WINDOW_CANDLES",
+    "TAKE_PROFIT_AT_R",
+    "TRAIL_START_AT_R",
+    "BREAKEVEN_AT_R",
+    "MAX_STOP_POINTS",
+    "DAILY_LOSS_LIMIT",
+    "TIMEFRAME_MINUTES"
+  ]
+}

@@ -56,6 +56,15 @@ SETTINGS_FILE = os.path.join(BACKTEST_DIR, "settings.py")
 TOKEN_FILE = os.path.join(DASH_DIR, ".token")                 # gitignored
 STARS_FILE = os.path.join(DASH_DIR, "stars.json")             # trades starred for mentor review
 HISTORY_FILE = os.path.join(DASH_DIR, "run-history.jsonl")    # one line per backtest run
+PINS_FILE = os.path.join(DASH_DIR, "pins.json")               # settings pinned to the Key settings card, per strategy
+
+# Pinned settings for a strategy that has never been pinned (the ones its tests change most).
+DEFAULT_PINS = {
+    "ema": ["ENTRY_MODE", "RETEST_WINDOW_CANDLES", "TAKE_PROFIT_AT_R", "TRAIL_START_AT_R", "BREAKEVEN_AT_R",
+            "MAX_STOP_POINTS", "DAILY_LOSS_LIMIT", "TIMEFRAME_MINUTES"],
+    "sd": ["ENTRY_TYPE", "A_PLUS_ONLY", "TRADE_WINDOW_START", "TRADE_WINDOW_END", "RISK_PER_TRADE_PCT",
+           "MAX_TRADES_PER_DAY", "MOVE_STOP_TO_BREAKEVEN", "TIMEFRAME_MINUTES"],
+}
 REVIEW_FILE = os.path.join(PROJECT_DIR, "docs", "mentor-review.md")
 
 # The strategies the dashboard can show. Each has its own settings file,
@@ -118,6 +127,7 @@ ENV["PYTHONUNBUFFERED"] = "1"    # backtest output shows up line by line
 CHOICES = {
     "ENTRY_TYPE": ["zone_edge", "conservative"],
     "DATA_FEED": ["sip", "iex"],
+    "ENTRY_MODE": ["crossover", "retest_touch", "retest_rejection"],
 }
 
 # Settings that can be left empty (saved as None).
@@ -558,12 +568,183 @@ def variation_differences(st, data=None):
     return [k for k, v in settings_snapshot(st).items() if k in saved and saved[k] != v]
 
 
+UNGROUPED = "Ungrouped"     # group shown for variations not put in any group
+
+
+def variation_group(data, name):
+    """The group a variation is in (UNGROUPED if none)."""
+    return (data.get("groups") or {}).get(name) or UNGROUPED
+
+
+def setting_label(name):
+    """MAX_STOP_POINTS -> 'Max stop points'; keeps trading terms in capitals (R, EMA, VWAP, MNQ, QQQ)."""
+    words = name.lower().split("_")
+    caps = {"r": "R", "ema": "EMA", "vwap": "VWAP", "mnq": "MNQ", "qqq": "QQQ"}
+    words = [caps.get(w, w) for w in words]
+    return (words[0][:1].upper() + words[0][1:] + " " + " ".join(words[1:])).strip()
+
+
+def variation_notes(data):
+    """One short line per variation saying what makes it different: the
+    settings where it differs from the value most variations use.
+    Example: "Entry mode: retest_touch, Retest window candles: 6"."""
+    lists = data["list"]
+    common = {}
+    for k in {k for v in lists.values() for k in v}:
+        values = [json.dumps(v.get(k)) for v in lists.values() if k in v]
+        common[k] = max(set(values), key=values.count)     # the value most variations use
+    notes = {}
+    for name, v in lists.items():
+        diffs = [f"{setting_label(k)}: {v[k]}" for k in v if json.dumps(v[k]) != common.get(k)]
+        notes[name] = ", ".join(diffs[:4]) + (f" (+{len(diffs) - 4} more)" if len(diffs) > 4 else "") if diffs \
+            else "Uses the most common settings"
+    return notes
+
+
 def variations_info(st):
-    """What the Settings tab needs: every name, the active one, and any
-    settings that drifted from it."""
+    """What the Settings tab needs: every name, the active one, any settings
+    that drifted from it, and how they are organized (groups, archive, notes)."""
     data = read_variations(st)
-    return {"active": data["active"], "names": list(data["list"]),
-            "differs": variation_differences(st, data)}
+    names = list(data["list"])
+    groups = {n: variation_group(data, n) for n in names}
+    # Every saved group, even empty ones (made with New group), in their saved order.
+    order = [g for g in data.get("groupOrder", []) if g != UNGROUPED]
+    order += [g for g in dict.fromkeys(groups.values()) if g not in order and g != UNGROUPED]
+    if UNGROUPED in groups.values():
+        order.append(UNGROUPED)                 # ungrouped always last
+    return {"active": data["active"], "names": names, "differs": variation_differences(st, data),
+            "groups": groups, "groupOrder": order, "archived": [n for n in data.get("archived", []) if n in data["list"]],
+            "notes": variation_notes(data), "created": {n: (data.get("created") or {}).get(n, "") for n in names}}
+
+
+variation_stats_cache = {}     # (strategy, run id) -> stats, so Browse stays quick
+
+
+def act_variation_stats(body):
+    """Each variation's most recent run in History (from its saved trades):
+    net after costs, profit factor, max drawdown, trades, win rate, when it
+    ran and its test dates. None = never run (or its trades were not saved)."""
+    st = get_strategy(body)
+    names = list(read_variations(st)["list"])
+    latest = {}
+    for r in read_history():                       # oldest first, so the last match wins
+        label = (r.get("variation") or "").replace(" (edited)", "")
+        if r.get("strategy", "sd") == st["key"] and label in names:
+            latest[label] = r
+    out = {}
+    for name in names:
+        r = latest.get(name)
+        if r is None:
+            out[name] = None
+            continue
+        key = (st["key"], run_id(r))
+        if key not in variation_stats_cache:
+            folder = os.path.join(ARCHIVE_DIR, st["key"], run_id(r))
+            trades = load_trades(st, folder) if os.path.isdir(folder) else pd.DataFrame()
+            if trades.empty:
+                variation_stats_cache[key] = None
+            else:
+                start = float((r.get("settings") or {}).get("STARTING_CAPITAL") or starting_capital(st))
+                s_ = compare_stats(trades, start)          # all symbols together
+                variation_stats_cache[key] = {k: s_[k] for k in ("net", "profitFactor", "drawdown", "drawdownPct", "trades", "winRate")}
+        stats = variation_stats_cache[key]
+        out[name] = dict(stats, when=r["when"], window=window_label(r), edited="(edited)" in (r.get("variation") or "")) if stats else None
+    windows = {v["window"] for v in out.values() if v}
+    return {"stats": out, "sameWindow": len(windows) <= 1}
+
+
+def check_group_name(name):
+    """A group name must be short plain text. Returns it trimmed."""
+    name = str(name or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9 +_().,:&\-]{1,40}", name):
+        raise ValueError("Give the group a name of up to 40 letters, numbers, spaces or + - _ ( ) . , : &")
+    return name
+
+
+def act_move_variation(body):
+    """Puts a variation in a group (a new group is created by typing its name)."""
+    no_changes_while_running()
+    st = get_strategy(body)
+    data = read_variations(st)
+    name = str(body.get("name", ""))
+    if name not in data["list"]:
+        raise ValueError("That variation does not exist anymore.")
+    group = check_group_name(body.get("group"))
+    data.setdefault("groups", {})
+    if group == UNGROUPED:
+        data["groups"].pop(name, None)
+    else:
+        data["groups"][name] = group
+        data.setdefault("groupOrder", [])
+        if group not in data["groupOrder"]:
+            data["groupOrder"].append(group)   # new groups go at the end
+    write_json(variations_file(st), data)
+    return {"message": f"Moved \"{name}\" to the group \"{group}\"."}
+
+
+def act_rename_group(body):
+    """Renames a group (every variation in it follows)."""
+    no_changes_while_running()
+    st = get_strategy(body)
+    data = read_variations(st)
+    old = str(body.get("old", ""))
+    new = check_group_name(body.get("name"))
+    if old == UNGROUPED:
+        raise ValueError("Ungrouped is not a real group. Move variations into a named group instead.")
+    groups = data.get("groups") or {}
+    if old not in groups.values() and old not in data.get("groupOrder", []):
+        raise ValueError("That group does not exist anymore.")
+    if new != old and new in groups.values():
+        raise ValueError(f"There is already a group called \"{new}\". Move the variations into it instead.")
+    data["groups"] = {n: (new if g == old else g) for n, g in groups.items()}
+    data["groupOrder"] = [new if g == old else g for g in data.get("groupOrder", [])]
+    write_json(variations_file(st), data)
+    return {"message": f"Renamed the group \"{old}\" to \"{new}\"."}
+
+
+def act_create_group(body):
+    """Makes a new, empty group (variations can be moved into it later)."""
+    no_changes_while_running()
+    st = get_strategy(body)
+    data = read_variations(st)
+    name = check_group_name(body.get("name"))
+    if name == UNGROUPED or name in data.get("groupOrder", []) or name in (data.get("groups") or {}).values():
+        raise ValueError(f"There is already a group called \"{name}\".")
+    data.setdefault("groupOrder", []).append(name)
+    write_json(variations_file(st), data)
+    return {"message": f"Made the group \"{name}\". Use Move on a variation to put it there."}
+
+
+def act_delete_group(body):
+    """Deletes a group, only when it is empty (nothing else is touched)."""
+    no_changes_while_running()
+    st = get_strategy(body)
+    data = read_variations(st)
+    name = str(body.get("name", ""))
+    if name in (data.get("groups") or {}).values():
+        raise ValueError("Only empty groups can be deleted. Move its variations to another group first.")
+    data["groupOrder"] = [g for g in data.get("groupOrder", []) if g != name]
+    write_json(variations_file(st), data)
+    return {"message": f"Deleted the empty group \"{name}\"."}
+
+
+def act_archive_variation(body):
+    """Hides a variation from the menu (archive) or brings it back. Nothing
+    is deleted: archived variations stay in Browse under Show archived."""
+    no_changes_while_running()
+    st = get_strategy(body)
+    data = read_variations(st)
+    name = str(body.get("name", ""))
+    if name not in data["list"]:
+        raise ValueError("That variation does not exist anymore.")
+    archived = [n for n in data.get("archived", []) if n != name]
+    if body.get("archive"):
+        if name == data["active"]:
+            raise ValueError("Switch to another variation before archiving this one.")
+        archived.append(name)
+    data["archived"] = archived
+    write_json(variations_file(st), data)
+    return {"message": f"{'Archived' if body.get('archive') else 'Brought back'} \"{name}\"."}
 
 
 def active_variation_label(st):
@@ -634,12 +815,19 @@ def act_save_variation_as(body):
     data = read_variations(st)
     if name in data["list"]:
         raise ValueError(f"There is already a variation called \"{name}\". Pick another name.")
+    group = check_group_name(body.get("group")) if body.get("group") else variation_group(data, data["active"])
     if body.get("changes"):
         save_settings(body["changes"], st)
     data["list"][name] = settings_snapshot(st)
+    data.setdefault("created", {})[name] = datetime.now().strftime("%Y-%m-%d %H:%M")   # when it was made
+    if group != UNGROUPED:
+        data.setdefault("groups", {})[name] = group
+        data.setdefault("groupOrder", [])
+        if group not in data["groupOrder"]:
+            data["groupOrder"].append(group)
     data["active"] = name
     write_json(variations_file(st), data)
-    return {"message": f"Saved the variation \"{name}\". It is now the active one."}
+    return {"message": f"Saved the variation \"{name}\" in the group \"{group}\". It is now the active one."}
 
 
 def act_rename_variation(body):
@@ -661,6 +849,11 @@ def act_rename_variation(body):
     data["list"] = {(new if k == old else k): v for k, v in data["list"].items()}
     if data["active"] == old:
         data["active"] = new
+    if old in (data.get("groups") or {}):
+        data["groups"][new] = data["groups"].pop(old)          # keeps its group
+    if old in (data.get("created") or {}):
+        data["created"][new] = data["created"].pop(old)        # keeps its creation date
+    data["archived"] = [new if n == old else n for n in data.get("archived", [])]
     write_json(variations_file(st), data)
 
     # History: "old" and "old (edited)" become "new" and "new (edited)".
@@ -705,6 +898,9 @@ def act_delete_variation(body):
     if name == data["active"]:
         raise ValueError("Switch to another variation before deleting this one.")
     del data["list"][name]
+    (data.get("groups") or {}).pop(name, None)
+    (data.get("created") or {}).pop(name, None)
+    data["archived"] = [n for n in data.get("archived", []) if n != name]
     write_json(variations_file(st), data)
     return {"message": f"Deleted the variation \"{name}\". Past runs in History are kept."}
 
@@ -2160,6 +2356,26 @@ def act_open_package(body):
 
 # ==================== Button actions ====================
 
+def read_pins(st):
+    """This strategy's pinned settings (only ones that still exist), in pin order."""
+    names = {s["name"] for s in read_settings(st)}
+    saved = read_json(PINS_FILE, {}).get(st["key"])
+    return [n for n in (saved if saved is not None else DEFAULT_PINS.get(st["key"], [])) if n in names]
+
+
+def act_save_pins(body):
+    """Saves the pinned settings for the strategy on screen (the star buttons)."""
+    st = get_strategy(body)
+    pins = body.get("pins")
+    names = {s["name"] for s in read_settings(st)}
+    if not isinstance(pins, list) or any(p not in names for p in pins):
+        raise ValueError("Unknown setting in the pinned list.")
+    data = read_json(PINS_FILE, {})
+    data[st["key"]] = list(dict.fromkeys(pins))          # keep order, no duplicates
+    write_json(PINS_FILE, data)
+    return {"message": "Key settings updated."}
+
+
 def act_load(body):
     """Everything the page shows for one strategy, in one go."""
     st = get_strategy(body)
@@ -2168,7 +2384,7 @@ def act_load(body):
             "strategies": [{"key": k, "name": strategy_name(k), "detail": v["detail"], "folder": v["folder"]}
                            for k, v in STRATEGIES.items()],
             "results": res, "analysis": current_analysis(st, res), "history": history(st), "git": git_info(),
-            "settings": read_settings(st), "variations": variations_info(st)}
+            "settings": read_settings(st), "variations": variations_info(st), "pins": read_pins(st)}
 
 
 def act_star(body):
@@ -2288,10 +2504,13 @@ BATCH_MAX = 8      # most runs in one batch
 
 
 def act_all_variations(body):
-    """Every strategy's variations, for the Run several box."""
-    return {"strategies": [{"key": k, "name": strategy_name(k), "active": read_variations(get_strategy({"strategy": k}))["active"],
-                            "variations": list(read_variations(get_strategy({"strategy": k}))["list"])}
-                           for k, v in STRATEGIES.items()]}
+    """Every strategy's variations with their groups, for the Run several box."""
+    out = []
+    for k in STRATEGIES:
+        info = variations_info(get_strategy({"strategy": k}))
+        out.append({"key": k, "name": strategy_name(k), "active": info["active"], "variations": info["names"],
+                    "groups": info["groups"], "groupOrder": info["groupOrder"], "archived": info["archived"]})
+    return {"strategies": out}
 
 
 def act_run_batch(body):
@@ -2411,6 +2630,13 @@ ACTIONS = {
     "saveVariationAs": act_save_variation_as,
     "deleteVariation": act_delete_variation,
     "renameVariation": act_rename_variation,
+    "moveVariation": act_move_variation,
+    "renameGroup": act_rename_group,
+    "archiveVariation": act_archive_variation,
+    "createGroup": act_create_group,
+    "deleteGroup": act_delete_group,
+    "variationStats": act_variation_stats,
+    "savePins": act_save_pins,
     "renameStrategy": act_rename_strategy,
     "allVariations": act_all_variations,
     "runBatch": act_run_batch,
