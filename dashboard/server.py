@@ -143,6 +143,7 @@ last_used = time.time()
 # The backtest or a GitHub save running in the background (only one at a time).
 job = None
 job_lock = threading.Lock()
+job_proc = None       # the program the current job is running (so Stop can end it)
 
 
 # ==================== Small helpers ====================
@@ -614,7 +615,28 @@ def variations_info(st):
         order.append(UNGROUPED)                 # ungrouped always last
     return {"active": data["active"], "names": names, "differs": variation_differences(st, data),
             "groups": groups, "groupOrder": order, "archived": [n for n in data.get("archived", []) if n in data["list"]],
-            "notes": variation_notes(data), "created": {n: (data.get("created") or {}).get(n, "") for n in names}}
+            "notes": variation_notes(data), "created": {n: (data.get("created") or {}).get(n, "") for n in names},
+            "groupTests": group_tests(st, groups)}
+
+
+OVERFIT_WARN_AT = 5     # warn when MORE than this many variations of one group ran on the same dates
+
+
+def group_tests(st, groups):
+    """For each group: the test dates its variations were run on most, and
+    how many different variations of the group ran on those dates. The more
+    you try on the same dates, the more likely the best one is just luck.
+    Returns {group: {"dates": ..., "count": n, "warn": bool}}."""
+    tried = {}                                     # (group, dates) -> set of variations
+    for r in read_history():
+        name = (r.get("variation") or "").replace(" (edited)", "")
+        if r.get("strategy", "sd") == st["key"] and name in groups:
+            tried.setdefault((groups[name], window_label(r)), set()).add(name)
+    out = {}
+    for (g, dates), names in tried.items():
+        if g not in out or len(names) > out[g]["count"]:
+            out[g] = {"dates": dates, "count": len(names), "warn": len(names) > OVERFIT_WARN_AT}
+    return out
 
 
 variation_stats_cache = {}     # (strategy, run id) -> stats, so Browse stays quick
@@ -939,7 +961,8 @@ def archive_run(st, rid):
     dest = os.path.join(ARCHIVE_DIR, st["key"], rid)
     os.makedirs(dest, exist_ok=True)
     for f in os.listdir(RESULTS_DIR):
-        if f.endswith(".csv") and (f.startswith(st["prefix"]) or (st["key"] == "ema" and f.startswith("ema_daily_"))):
+        if (f.endswith(".csv") and (f.startswith(st["prefix"]) or (st["key"] == "ema" and f.startswith("ema_daily_")))) \
+                or (st["key"] == "ema" and f.startswith("ema_skipped_") and f.endswith(".json")):
             shutil.copy2(os.path.join(RESULTS_DIR, f), os.path.join(dest, f))   # copy2 keeps the file times
     saved = sorted(os.listdir(os.path.join(ARCHIVE_DIR, st["key"])))          # ids sort oldest first
     for old in saved[:-KEEP_RUNS]:
@@ -1069,7 +1092,7 @@ def act_delete_run(body):
 # Uses each run's saved trade files in dashboard/run-archive/, so only
 # runs started from the dashboard can be compared.
 
-COMPARE_MAX = 4      # most runs you can compare at once
+COMPARE_MAX = 6      # most runs you can compare at once
 
 
 def window_label(entry):
@@ -1126,7 +1149,100 @@ def compare_stats(trades, start):
         "endings": ({k: int(v) for k, v in trades["exit_reason"].value_counts().items()}
                     if "exit_reason" in trades else {}),
         "curve": profit_curve(trades),
+        **extra_stats(trades),
     }
+
+
+def side_stats(part):
+    """Net profit, trade count and profit factor for one side (longs or shorts)."""
+    if part.empty:
+        return None, 0, None
+    loss = -part.loc[part["profit"] < 0, "profit"].sum()
+    win = part.loc[part["profit"] > 0, "profit"].sum()
+    return round(float(part["profit"].sum()), 2), int(len(part)), (round(float(win / loss), 2) if loss > 0 else None)
+
+
+def extra_stats(trades):
+    """The extra Compare numbers: longs vs shorts, year by year, largest
+    loss, longest losing streak, typical stop and typical dollar risk."""
+    out = {}
+    side = trades["side"] if "side" in trades else pd.Series([""] * len(trades))
+    out["longNet"], out["longTrades"], out["longPF"] = side_stats(trades[side == "long"])
+    out["shortNet"], out["shortTrades"], out["shortPF"] = side_stats(trades[side == "short"])
+    out["largestLoss"] = round(float(trades["profit"].min()), 2) if (trades["profit"] < 0).any() else 0.0
+    # Longest run of losing trades in a row.
+    streak = best = 0
+    for p in trades["profit"]:
+        streak = streak + 1 if p < 0 else 0
+        best = max(best, streak)
+    out["losingStreak"] = best
+    # Typical (median) stop distance and dollar risk. EMA records them; for
+    # supply and demand they are worked out from the entry and stop prices.
+    if "stop_points" in trades:
+        stop = trades["stop_points"]
+    elif {"entry_price", "stop_price"} <= set(trades.columns):
+        stop = (trades["entry_price"] - trades["stop_price"]).abs()
+    else:
+        stop = None
+    out["typicalStop"] = round(float(stop.median()), 2) if stop is not None else None
+    if "initial_risk" in trades:
+        risk = trades["initial_risk"]
+    elif stop is not None and "shares" in trades:
+        risk = stop * trades["shares"]
+    else:
+        risk = None
+    out["typicalRisk"] = round(float(risk.median()), 2) if risk is not None else None
+    out["maxRisk"] = round(float(risk.max()), 2) if risk is not None else None
+    # Net profit for each calendar year: {"2021": 123.45, ...}
+    years = trades["entry_time"].dt.year.astype(str)
+    out["byYear"] = {y: round(float(v), 2) for y, v in trades.groupby(years)["profit"].sum().items()}
+    out.update(account_check(trades))
+    out["costCheckNet"] = cost_check(trades)
+    return out
+
+
+SMALL_ACCOUNTS = (1000, 2500, 5000)   # starting balances for the small-account check
+WIPED_OUT_BELOW = 100                 # below this balance the account is treated as wiped out
+COST_CHECK_PER_SIDE = 0.95            # commission per side for the cost check (vs 0.62 now)
+
+
+def account_check(trades):
+    """Replays the same trades (same size) from small starting balances.
+    Each gets one line of text: where it ended and its lowest point, or the
+    day it was wiped out (balance under WIPED_OUT_BELOW; trading stops there)."""
+    out = {}
+    for start in SMALL_ACCOUNTS:
+        bal, low, wiped = float(start), float(start), None
+        for when, p in zip(trades["entry_time"], trades["profit"]):
+            bal += p
+            low = min(low, bal)
+            if bal < WIPED_OUT_BELOW:
+                wiped = when.strftime("%Y-%m-%d")
+                break
+        out[f"acct{start}"] = (f"WIPED OUT {wiped}" if wiped else
+                               f"ends {money_text(bal)} (low {money_text(low)})")
+        out[f"acct{start}Ok"] = wiped is None
+    return out
+
+
+def cost_check(trades):
+    """Net profit if commission were COST_CHECK_PER_SIDE per side. Only for
+    results that record commission and contracts (EMA); None otherwise."""
+    if not {"commission", "contracts"} <= set(trades.columns):
+        return None
+    extra = (COST_CHECK_PER_SIDE * 2 * trades["contracts"] - trades["commission"]).clip(lower=0)
+    return round(float((trades["profit"] - extra).sum()), 2)
+
+
+def read_skipped(folder, symbol):
+    """How many signals were skipped and why, for one symbol's saved run
+    (only EMA runs from Dec 11, 2026 on record this). None = not recorded."""
+    try:
+        with open(os.path.join(folder, f"ema_skipped_{symbol}.json")) as f:
+            why = json.load(f)
+        return {"total": int(sum(why.values())), "why": why}
+    except (OSError, ValueError):
+        return None
 
 
 def profit_curve(trades, points=300):
@@ -1165,10 +1281,11 @@ def act_compare(body):
         name = entry.get("variation") or entry.get("note") or entry["when"]
         settings_by_run.append((name + " (" + entry["when"] + ")", key, entry.get("settings") or {}))
         for sym, part in trades.groupby("symbol", sort=True):
-            columns.append({"strategy": key, "strategyName": st["name"], "when": entry["when"],
+            columns.append({"strategy": key, "id": rid, "strategyName": st["name"], "when": entry["when"],
                             "window": window_label(entry),
                             "note": entry.get("note", ""), "variation": entry.get("variation", ""),
-                            "symbol": sym, "stats": compare_stats(part.reset_index(drop=True), start)})
+                            "symbol": sym, "stats": dict(compare_stats(part.reset_index(drop=True), start),
+                                                         skipped=read_skipped(folder, sym))})
 
     # A short, unique name for each column: the variation (or note), then the
     # run time if two runs share it, then the symbol if one run has several.
@@ -1212,7 +1329,49 @@ COMPARE_ROWS = [
     ("Avg win / avg loss", "winLossRatio", "num", "high"),
     ("Average R per trade", "avgR", "num", "high"),
     ("Trades", "trades", "int", None),
+    # One-item rows are section headings.
+    ("Longs vs shorts",),
+    ("Longs: net profit", "longNet", "money", "high"),
+    ("Longs: trades", "longTrades", "int", None),
+    ("Longs: profit factor", "longPF", "num", "high"),
+    ("Shorts: net profit", "shortNet", "money", "high"),
+    ("Shorts: trades", "shortTrades", "int", None),
+    ("Shorts: profit factor", "shortPF", "num", "high"),
+    ("Risk",),
+    ("Largest single loss", "largestLoss", "money", "high"),
+    ("Longest losing streak (trades)", "losingStreak", "int", "low"),
+    ("Typical stop distance (points)", "typicalStop", "num", None),
+    ("Typical risk per trade", "typicalRisk", "money", None),
+    ("Largest risk on one trade", "maxRisk", "money", "low"),
+    ("Accounts and costs (same trades, same size, wiped out = under $100)",),
+    ("Starting with $1,000", "acct1000", "text", None),
+    ("Starting with $2,500", "acct2500", "text", None),
+    ("Starting with $5,000", "acct5000", "text", None),
+    ("Net at $0.95 commission per side", "costCheckNet", "money", "high"),
 ]
+
+# Dollar rows: not marked "best" when the runs are from different strategies.
+DOLLAR_KEYS = {"net", "gross", "costs", "drawdown", "drawdownPct", "avgWin", "avgLoss", "longNet", "shortNet",
+               "largestLoss", "typicalRisk", "maxRisk", "costCheckNet"}
+
+
+def compare_rows_for(cols):
+    """COMPARE_ROWS for these columns, plus signals skipped (when recorded)
+    and one net-profit row per year. Year values are added to each stats."""
+    rows = list(COMPARE_ROWS)
+    if any(c["stats"].get("skipped") for c in cols):
+        at = [r[1] if len(r) > 1 else None for r in rows].index("trades") + 1
+        rows.insert(at, ("Signals skipped", "skippedTotal", "int", None))
+        for c in cols:
+            c["stats"]["skippedTotal"] = c["stats"]["skipped"]["total"] if c["stats"].get("skipped") else None
+    years = sorted({y for c in cols for y in (c["stats"].get("byYear") or {})})
+    if years:
+        rows.append(("Year by year (net profit after costs)",))
+        for y in years:
+            for c in cols:
+                c["stats"]["year" + y] = (c["stats"].get("byYear") or {}).get(y)
+            rows.append((y, "year" + y, "money", "high"))
+    return rows
 
 
 COMPARE_CHART_TRADES = 6     # same-date trades charted in a comparison package
@@ -1296,6 +1455,8 @@ def compare_value_text(v, how):
     """One number as text for the PDF and CSV."""
     if v is None:
         return "-"
+    if how == "text":
+        return str(v)
     if how == "money":
         return money_text(v)
     if how == "pct":
@@ -1316,7 +1477,7 @@ def compare_summary(d):
              ("winLossRatio", "high", "Best avg win / avg loss")]
     if not d["mixedStrategies"]:
         picks = [("net", "high", "Best net result after costs"), ("drawdown", "low", "Smallest max drawdown")] + picks
-    how = {key: h for _, key, h, _ in COMPARE_ROWS}
+    how = {r[1]: r[2] for r in COMPARE_ROWS if len(r) > 1}
     for key, better, words in picks:
         vals = [(c["stats"].get(key), c["label"]) for c in cols if c["stats"].get(key) is not None]
         if len(vals) < 2:
@@ -1329,7 +1490,109 @@ def compare_summary(d):
     return lines
 
 
-def build_compare_pdf(path, d, chart_path, title, trade_groups=None):
+def report_findings(d, picks, split):
+    """The mentor-report summary for a comparison: one row of checks per
+    column, plain-English findings, and a verdict.
+    picks: the runs picked (to re-read their trades for pick-then-check).
+    split: the pick-then-check date ("" = skip that check)."""
+    cols = d["columns"]
+    # Pick-then-check needs each run's trades, split at the date.
+    for c in cols:
+        c["split"] = None
+    if split:
+        by_run = {}
+        for p in picks:
+            st = get_strategy({"strategy": p["strategy"]})
+            by_run[(p["strategy"], p["id"])] = load_trades(st, os.path.join(ARCHIVE_DIR, st["key"], str(p["id"])))
+        for c in cols:
+            t = by_run.get((c["strategy"], c["id"]))
+            if t is not None and not t.empty:
+                t = t[t["symbol"] == c["symbol"]]
+                days = t["entry_time"].dt.strftime("%Y-%m-%d")
+                if len(t) and days.min() <= split < days.max():       # the run covers both periods
+                    c["split"] = split_stats(t.reset_index(drop=True), split)
+
+    rows, notes = [], []
+    for i, c in enumerate(cols, 1):
+        st_ = c["stats"]
+        years = st_.get("byYear") or {}
+        up_years = sum(v > 0 for v in years.values())
+        best_year = max(years, key=years.get) if years else None
+        # "Relies on one year": take away its best year and it loses money.
+        one_year = bool(best_year) and st_["net"] > 0 and st_["net"] - years[best_year] <= 0
+        sp = c["split"]
+        checks = {
+            "Made money": st_["net"] > 0,
+            "Held up": sp["heldUp"] if sp else None,
+            "$5k start OK": st_.get("acct5000Ok"),
+            "OK at $0.95": (st_["costCheckNet"] > 0) if st_.get("costCheckNet") is not None else None,
+            "Not 1 year": (not one_year) if st_["net"] > 0 else None,
+        }
+        c["checks"] = checks
+        word = lambda v: "-" if v is None else ("Yes" if v else "NO")
+        rows.append([f"{i}. {c['label']}", money_text(st_["net"]),
+                     (f"{money_text(sp['pick']['net'])} / {money_text(sp['check']['net'])}" if sp else "-"),
+                     f"{up_years} of {len(years)}", *[word(v) for v in checks.values()]])
+        # Findings worth saying out loud.
+        # Only worth saying when the losing side lost a real amount ($500+).
+        if st_.get("longNet") is not None and st_.get("shortNet") is not None and (st_["longNet"] > 0) != (st_["shortNet"] > 0) \
+                and min(st_["longNet"], st_["shortNet"]) <= -500:
+            good, bad = ("longs", "shorts") if st_["longNet"] > 0 else ("shorts", "longs")
+            notes.append(f"{c['label']}: the {good} made {money_text(st_[good[:-1] + 'Net'])} but the {bad} lost "
+                         f"{money_text(abs(st_[bad[:-1] + 'Net']))}.")
+        if one_year:
+            notes.append(f"{c['label']}: most of the profit came from {best_year} ({money_text(years[best_year])}); "
+                         f"without that year it would be {money_text(st_['net'] - years[best_year])}.")
+        if st_.get("acct1000Ok") is False and st_.get("acct5000Ok"):
+            notes.append(f"{c['label']}: survives from $5,000 but a $1,000 account is wiped out ({st_['acct1000'][10:]}).")
+
+    # Pick-then-check: was the pick-period winner still good afterwards?
+    with_split = [c for c in cols if c["split"]]
+    if len(with_split) >= 2:
+        best = max(with_split, key=lambda c: c["split"]["pick"]["net"])
+        notes.insert(0, f"Best before {split} was {best['label']} ({money_text(best['split']['pick']['net'])}). After "
+                        f"{split} it made {money_text(best['split']['check']['net'])}, so it "
+                        f"{'held up' if best['split']['heldUp'] else 'did NOT hold up'}.")
+
+    # Verdict: a run passes when every check that applies is a yes.
+    passed = [c for c in cols if all(v is not False for v in c["checks"].values()) and c["checks"]["Made money"]]
+    if passed:
+        verdict = ("Worth a closer look: " + ", ".join(c["label"] for c in passed) +
+                   ". It passed every check below. Still a backtest on QQQ data standing in for MNQ, so confirm on more data before risking money.")
+    else:
+        verdict = "None of these passed every check below, so none is ready to trade. The table shows which checks each one failed."
+    head = ["Run", "Net", f"Before / after {split}" if split else "Pick / check", "Years up",
+            *list(cols[0]["checks"].keys())]
+    return {"verdict": verdict, "passed": bool(passed), "head": head, "rows": rows, "notes": notes}
+
+
+def report_page(pdf, f):
+    """The mentor-report summary page: a verdict box, the checks table and findings."""
+    pdf.add_page()
+    heading(pdf, "Summary for review")
+    # Verdict box: green when something passed every check, amber when not.
+    fill = (234, 245, 236) if f["passed"] else (255, 244, 224)
+    pdf.set_fill_color(*fill)
+    pdf.set_font("Helvetica", "B", 11)
+    pdf.set_text_color(*INK)
+    pdf.multi_cell(0, 6.5, pdf_text("Verdict: " + f["verdict"]), fill=True, padding=3, new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(4)
+    heading(pdf, "Checks", 13)
+    body_text(pdf, "Made money = net after costs above $0. Held up = made money both before and after the split date "
+                   "(pick-then-check). $5k start OK = the same trades replayed from $5,000 never fell under $100. "
+                   "OK at $0.95 = net still above $0 at $0.95 commission per side. Not 1 year = the profit does not "
+                   "vanish without the best year. \"-\" = does not apply.", 8.5, MUTED)
+    pdf.ln(2)
+    n = len(f["head"]) - 4
+    simple_table(pdf, [f["head"], *f["rows"]], (70, 24, 44, 18, *[(251 - 156) / n] * n), 8.5)
+    if f["notes"]:
+        heading(pdf, "Worth knowing", 13)
+        for line in f["notes"]:
+            body_text(pdf, "- " + line, 10)
+            pdf.ln(1)
+
+
+def build_compare_pdf(path, d, chart_path, title, trade_groups=None, findings=None):
     """Writes the comparison report PDF (landscape, like the other packages)."""
     Report = make_report_class()
     pdf = Report(orientation="L", format="Letter")
@@ -1357,6 +1620,9 @@ def build_compare_pdf(path, d, chart_path, title, trade_groups=None):
                   10, LOSS_RGB, bold=True)
         pdf.ln(2)
 
+    if findings:
+        report_page(pdf, findings)
+        pdf.add_page()
     heading(pdf, "What the numbers say")
     for line in compare_summary(d):
         body_text(pdf, "- " + line, 10)
@@ -1370,9 +1636,24 @@ def build_compare_pdf(path, d, chart_path, title, trade_groups=None):
     body_text(pdf, "* = best value in that row." + (" Dollar rows are not marked because these runs are from "
                    "different strategies." if d["mixedStrategies"] else ""), 9, MUTED)
     pdf.ln(2)
-    dollars = {"net", "gross", "costs", "drawdown", "drawdownPct", "avgWin", "avgLoss"}
-    rows = [["", *[f"{i}. {c['label']}" for i, c in enumerate(cols, 1)]]]
-    for label, key, how, better in COMPARE_ROWS:
+    dollars = DOLLAR_KEYS | {k for k in cols[0]["stats"] if k.startswith("year")}
+    header = ["", *[f"{i}. {c['label']}" for i, c in enumerate(cols, 1)]]
+    widths = (46, *[200 / max(len(cols), 1)] * len(cols))
+    font = 8.5 if len(cols) <= 4 else 7.5
+    rows, more = [header], None
+    main_rows = rows
+    for row in compare_rows_for(cols):
+        if len(row) == 1:                    # a section heading
+            if more is None:
+                # The main numbers end here: finish that table, then put the
+                # extra sections (sides, risk, years) on their own page.
+                rows.append(["Period", *[f"{c['stats']['first']} to {c['stats']['last']}" for c in cols]])
+                rows.append(["How trades ended", *["\n".join(f"{k}: {v}" for k, v in c["stats"]["endings"].items())
+                                                    or "-" for c in cols]])
+                more = rows = [header]
+            rows.append([row[0].split(" (")[0].upper(), *[""] * len(cols)])
+            continue
+        label, key, how, better = row
         vals = [c["stats"].get(key) for c in cols]
         real = [v for v in vals if v is not None]
         best = None
@@ -1383,10 +1664,17 @@ def build_compare_pdf(path, d, chart_path, title, trade_groups=None):
                 best = None
         rows.append([label, *[compare_value_text(v, how) + (" *" if best is not None and v == best else "")
                               for v in vals]])
-    rows.append(["Period", *[f"{c['stats']['first']} to {c['stats']['last']}" for c in cols]])
-    rows.append(["How trades ended", *["\n".join(f"{k}: {v}" for k, v in c["stats"]["endings"].items()) or "-"
-                                        for c in cols]])
-    simple_table(pdf, rows, (46, *[200 / max(len(cols), 1)] * len(cols)), 8.5 if len(cols) <= 4 else 7.5)
+        if more is None:
+            main_rows = rows
+    simple_table(pdf, main_rows, widths, font)
+    if more:
+        pdf.add_page()
+        heading(pdf, "Longs vs shorts, risk and year by year")
+        body_text(pdf, "* = best value in that row. Accounts: the same trades at the same size replayed from a "
+                       "smaller start; wiped out = the balance fell under $100. Year rows are net profit after "
+                       "costs for trades in that year.", 9, MUTED)
+        pdf.ln(2)
+        simple_table(pdf, more, widths, font)
 
     # ---- Page 3: profit over time ----
     if chart_path:
@@ -1404,7 +1692,7 @@ def build_compare_pdf(path, d, chart_path, title, trade_groups=None):
         body_text(pdf, g["why"], 9.5, MUTED)
         pdf.ln(2)
         n = len(g["trades"])
-        per_row = 1 if n == 1 else 2
+        per_row = 1 if n == 1 else 2 if n <= 4 else 3   # 5 or 6 runs fit 3 to a row
         gap = 6
         w = (pdf.w - pdf.l_margin - pdf.r_margin - gap * (per_row - 1)) / per_row
         y0 = pdf.get_y()
@@ -1418,7 +1706,11 @@ def build_compare_pdf(path, d, chart_path, title, trade_groups=None):
             pdf.set_xy(x, y0)
             pdf.set_font("Helvetica", "B", 9.5)
             pdf.set_text_color(*INK)
-            pdf.cell(w, 5, pdf_text(tr["label"]), new_x="LEFT", new_y="NEXT")
+            label = pdf_text(tr["label"])
+            # Shorten long names so they don't run into the next chart's title
+            while len(label) > 4 and pdf.get_string_width(label) > w - 2:
+                label = label[:-4] + "..."
+            pdf.cell(w, 5, label, new_x="LEFT", new_y="NEXT")
             pdf.set_font("Helvetica", "", 8.5)
             pdf.set_text_color(*MUTED)
             pdf.cell(w, 4.5, pdf_text(tr["outcome"]), new_x="LEFT", new_y="NEXT")
@@ -1494,9 +1786,10 @@ def act_make_compare_package(body):
 
     # 2. Data: the side-by-side table, the settings that differ, and every run's trades.
     cols = d["columns"]
+    numbered = [r for r in compare_rows_for(cols) if len(r) > 1]       # skip section headings
     table = pd.DataFrame({f"{i}. {c['label']}": [compare_value_text(c["stats"].get(key), how)
-                                                 for _, key, how, _ in COMPARE_ROWS]
-                          for i, c in enumerate(cols, 1)}, index=[label for label, _, _, _ in COMPARE_ROWS])
+                                                 for _, key, how, _ in numbered]
+                          for i, c in enumerate(cols, 1)}, index=[label for label, _, _, _ in numbered])
     table.to_csv(os.path.join(data_dir, "comparison.csv"), index_label="Number")
     diff = pd.DataFrame([[s["name"], *s["values"]] for s in d["settingsDiffer"]],
                         columns=["Setting", *[f"{i}. {lbl}" for i, lbl in enumerate(d["runLabels"], 1)]])
@@ -1509,7 +1802,11 @@ def act_make_compare_package(body):
 
     # 3. The PDF, named like the package so it is easy to find on an iPad.
     pdf_path = os.path.join(folder, name + ".pdf")
-    build_compare_pdf(pdf_path, d, chart_path, name, trade_groups)
+    # Mentor report: a summary page with a verdict and checks, after the run list.
+    findings = None
+    if body.get("report"):
+        findings = report_findings(d, body["runs"], check_split(body, {"start": "", "end": ""}) if body.get("split") else "")
+    build_compare_pdf(pdf_path, d, chart_path, name, trade_groups, findings)
 
     # 4. Zip it (built next to the folder, then moved inside, like the other packages).
     built = shutil.make_archive(folder, "zip", cmp_dir, name)
@@ -1788,7 +2085,7 @@ def current_analysis(st, res):
 
 # ==================== Background jobs ====================
 
-def start_job(title, steps, after=None, keep_going=False, cleanup=None, info=None):
+def start_job(title, steps, after=None, keep_going=False, cleanup=None, info=None, stoppable=False):
     """Runs a list of steps one after another in the background.
     steps: list of (label, [program, args...], folder) or
            (label, [program, args...], folder, extras) where extras may have
@@ -1797,34 +2094,45 @@ def start_job(title, steps, after=None, keep_going=False, cleanup=None, info=Non
     after: a function to call if every step worked.
     keep_going: carry on with the next step when one fails (batch runs).
     cleanup: a function that ALWAYS runs at the end, even after a failure.
-    info: extra values shown on the page with the job (the batch's run list)."""
+    info: extra values shown on the page with the job (the batch's run list).
+    stoppable: show a Stop button (backtests and checks; never git saves).
+    A stopped step calls its "stopped" extra instead of "failed"."""
     global job
     with job_lock:
         if job and job["status"] == "running":
             raise ValueError("Something is already running. Wait for it to finish.")
-        job = dict({"title": title, "status": "running", "log": "", "started": time.time()}, **(info or {}))
+        job = dict({"title": title, "status": "running", "log": "", "started": time.time(),
+                    "stoppable": stoppable}, **(info or {}))
 
     def worker():
-        global job
+        global job, job_proc
         failed = False
         try:
             for step in steps:
                 label, args, cwd = step[:3]
                 extras = step[3] if len(step) > 3 else {}
+                if job.get("stopRequested"):
+                    break                         # Stop was pressed: skip the rest
                 job["log"] += f"--- {label} ---\n"
                 try:
                     if extras.get("before"):
                         extras["before"]()
-                    p = subprocess.Popen(args, cwd=cwd, env=dict(ENV, **extras.get("env", {})),
-                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                    p = job_proc = subprocess.Popen(args, cwd=cwd, env=dict(ENV, **extras.get("env", {})),
+                                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
                     for line in p.stdout:
                         job["log"] += line
-                    ok = p.wait() == 0
+                    ok = p.wait() == 0 and not job.get("stopRequested")
+                    job_proc = None
                     if ok and extras.get("after"):
                         extras["after"]()
                 except Exception as e:  # a problem in this step only
                     job["log"] += f"\nError: {e}\n"
                     ok = False
+                if not ok and job.get("stopRequested"):
+                    job["log"] += f"\nStopped by you during '{label}'. Its results were not saved.\n"
+                    if extras.get("stopped"):
+                        extras["stopped"]()
+                    break
                 if not ok:
                     job["log"] += f"\nStopped: '{label}' did not finish.\n"
                     failed = True
@@ -1832,7 +2140,7 @@ def start_job(title, steps, after=None, keep_going=False, cleanup=None, info=Non
                         extras["failed"]()
                     if not keep_going:
                         break
-            if not failed and after:
+            if not failed and after and not job.get("stopRequested"):
                 after()
         except Exception as e:  # show any surprise on the page instead of crashing
             job["log"] += f"\nError: {e}\n"
@@ -1844,7 +2152,8 @@ def start_job(title, steps, after=None, keep_going=False, cleanup=None, info=Non
                 except Exception as e:
                     job["log"] += f"\nError while tidying up: {e}\n"
                     failed = True
-            job["status"] = "failed" if failed else "done"
+            job["status"] = "stopped" if job.get("stopRequested") else "failed" if failed else "done"
+            job["ended"] = time.time()
 
     threading.Thread(target=worker, daemon=True).start()
     return {"message": title + " started."}
@@ -2384,7 +2693,8 @@ def act_load(body):
             "strategies": [{"key": k, "name": strategy_name(k), "detail": v["detail"], "folder": v["folder"]}
                            for k, v in STRATEGIES.items()],
             "results": res, "analysis": current_analysis(st, res), "history": history(st), "git": git_info(),
-            "settings": read_settings(st), "variations": variations_info(st), "pins": read_pins(st)}
+            "settings": read_settings(st), "variations": variations_info(st), "pins": read_pins(st),
+            "checks": last_checks()}
 
 
 def act_star(body):
@@ -2483,6 +2793,40 @@ def check_window(body):
     return out
 
 
+def next_day(day):
+    """'2024-12-31' -> '2025-01-01'."""
+    return (datetime.strptime(day, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d")
+
+
+def check_split(body, window):
+    """Reads the pick-then-check split date ("" = off). The pick period is
+    the test start up to and including this date; the check period is the
+    day after it up to the test end. It must fall inside the test dates."""
+    v = str(body.get("split") or "").strip()
+    if not v:
+        return ""
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+        raise ValueError("The pick-then-check date must look like 2024-12-31.")
+    if (window["start"] and v < window["start"]) or (window["end"] and v >= window["end"]):
+        raise ValueError("The pick-then-check date must be inside the test dates, so both periods have trades.")
+    return v
+
+
+def split_stats(trades, split):
+    """Pick and check period numbers for one run. Trades always close the
+    same day, so splitting one run's trades by date gives exactly what two
+    separate runs would. "Held up" = made money in both periods."""
+    days = trades["entry_time"].dt.strftime("%Y-%m-%d") if not trades.empty else pd.Series([], dtype=str)
+    out = {}
+    for name, part in (("pick", trades[days <= split]), ("check", trades[days > split])):
+        loss = -part.loc[part["profit"] < 0, "profit"].sum()
+        win = part.loc[part["profit"] > 0, "profit"].sum()
+        out[name] = {"trades": int(len(part)), "net": round(float(part["profit"].sum()), 2),
+                     "pf": round(float(win / loss), 2) if loss > 0 else None}
+    out["heldUp"] = out["pick"]["net"] > 0 and out["check"]["net"] > 0
+    return out
+
+
 def window_env(window):
     """The environment values test_window.py reads."""
     return {"ZAYA_TEST_START": window["start"], "ZAYA_TEST_END": window["end"]}
@@ -2497,7 +2841,90 @@ def act_run_backtest(body):
     return start_job("Backtest (" + st["name"] + ")",
                      [("Running " + st["script"], [sys.executable, st["script"]], BACKTEST_DIR,
                        {"env": window_env(window)})],
-                     after=lambda: add_history(note, st, window))
+                     after=lambda: add_history(note, st, window), stoppable=True)
+
+
+CHECKS_FILE = os.path.join(RESULTS_DIR, "checks-last.json")   # written by backtest/checks.py
+
+
+def last_checks():
+    """The last automatic checks result, or None if they never ran."""
+    try:
+        with open(CHECKS_FILE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+DATA_DIR = os.path.join(BACKTEST_DIR, "data")
+_data_health_cache = {}      # file path -> (modified time, result), so big files are read once
+
+# Days the market closed early: one list, kept in backtest/market_days.py
+# (the backtests skip those days and drop their after-hours candles).
+def early_closes():
+    """The early-close days listed in backtest/market_days.py."""
+    if BACKTEST_DIR not in sys.path:
+        sys.path.insert(0, BACKTEST_DIR)
+    import market_days
+    return market_days.EARLY_CLOSES
+
+
+def data_file_health(path, minutes):
+    """Trading days in one saved candle file and the days with fewer
+    regular-hours candles than normal (half days, outages, missing data)."""
+    mtime = os.path.getmtime(path)
+    hit = _data_health_cache.get(path)
+    if hit and hit[0] == mtime:
+        return hit[1]
+    t = pd.read_csv(path, usecols=["timestamp"])
+    ts = pd.to_datetime(t["timestamp"], utc=True, format="ISO8601").dt.tz_convert("America/Chicago")
+    mins = ts.dt.hour * 60 + ts.dt.minute                       # (strftime is 30x slower on big files)
+    ts = ts[(mins >= 8 * 60 + 30) & (mins < 15 * 60)]           # regular hours, like the backtests
+    per_day = ts.dt.normalize().value_counts().sort_index()
+    per_day.index = per_day.index.strftime("%Y-%m-%d")
+    normal = 390 // minutes                                      # 78 five-minute candles in a full day
+    # Short days, not counting early-close days (those are reported on their own).
+    closes = early_closes()
+    short = [d for d, n in per_day.items() if n < normal * 0.9 and d not in closes]
+    early = [d for d in per_day.index if d in closes]
+    out = {"days": int(len(per_day)), "first": per_day.index[0] if len(per_day) else "",
+           "last": per_day.index[-1] if len(per_day) else "", "short": short, "earlyClose": early}
+    _data_health_cache[path] = (mtime, out)
+    return out
+
+
+def data_health():
+    """For each symbol and candle size, the newest saved data file: its last
+    trading day, how many days it has, and the short days in it."""
+    newest = {}
+    if os.path.isdir(DATA_DIR):
+        for name in os.listdir(DATA_DIR):
+            m = re.fullmatch(r"([A-Z]+)_(\d+)min_(\d{4}-\d{2}-\d{2})_to_(\d{4}-\d{2}-\d{2})\.csv", name)
+            if m:
+                key = (m.group(1), int(m.group(2)))
+                if key not in newest or m.group(4) > newest[key][1]:
+                    newest[key] = (name, m.group(4))
+    out = []
+    for (sym, minutes), (name, _end) in sorted(newest.items()):
+        try:
+            h = data_file_health(os.path.join(DATA_DIR, name), minutes)
+        except (OSError, ValueError, KeyError) as e:
+            out.append({"symbol": sym, "minutes": minutes, "error": str(e)})
+            continue
+        out.append(dict(h, symbol=sym, minutes=minutes))
+    return out
+
+
+def act_data_health(body):
+    """The data health line for the Run dialogs."""
+    return {"data": data_health()}
+
+
+def act_run_checks(body):
+    """Runs backtest/checks.py in the background: re-runs backtests whose
+    answers we already know and looks for extra trade files. It does not
+    change any settings and never downloads data."""
+    return start_job("Automatic checks", [("Running checks.py", [sys.executable, "checks.py"], BACKTEST_DIR)], stoppable=True)
 
 
 BATCH_MAX = 8      # most runs in one batch
@@ -2509,7 +2936,8 @@ def act_all_variations(body):
     for k in STRATEGIES:
         info = variations_info(get_strategy({"strategy": k}))
         out.append({"key": k, "name": strategy_name(k), "active": info["active"], "variations": info["names"],
-                    "groups": info["groups"], "groupOrder": info["groupOrder"], "archived": info["archived"]})
+                    "groups": info["groups"], "groupOrder": info["groupOrder"], "archived": info["archived"],
+                    "groupTests": info["groupTests"]})
     return {"strategies": out}
 
 
@@ -2522,6 +2950,7 @@ def act_run_batch(body):
     if not isinstance(picks, list) or not 1 <= len(picks) <= BATCH_MAX:
         raise ValueError(f"Pick 1 to {BATCH_MAX} variations to run.")
     window = check_window(body)
+    split = check_split(body, window)
     batch_name = str(body.get("note", "")).strip()[:120]
 
     # Check every pick, and that each strategy's settings file matches its
@@ -2547,6 +2976,7 @@ def act_run_batch(body):
 
         def before(i=i, st=st, p=p):
             runs[i]["status"] = "running"
+            runs[i]["startedAt"] = time.time()        # for the time estimate on the page
             apply_variation(st, p["variation"])
 
         def after(i=i, st=st, note=note):
@@ -2557,23 +2987,49 @@ def act_run_batch(body):
             inside = all((not window["start"] or d >= window["start"]) and (not window["end"] or d <= window["end"])
                          for d in days)
             runs[i].update(status="done", id=entry["id"], trades=int(len(trades)),
+                           seconds=round(time.time() - runs[i]["startedAt"], 1),
                            first=days.min() if len(days) else "", last=days.max() if len(days) else "",
                            insideWindow=inside, net=round(float(trades["profit"].sum()), 2) if len(trades) else 0.0)
+            if split:
+                runs[i]["split"] = split_stats(trades, split)
 
         def failed(i=i):
             runs[i]["status"] = "failed"
 
+        def stopped(i=i):
+            runs[i]["status"] = "stopped"
+
         steps.append((f"{i + 1}/{len(picks)}: {st['name']} - {p['variation']}",
                       [sys.executable, st["script"]], BACKTEST_DIR,
-                      {"env": window_env(window), "before": before, "after": after, "failed": failed}))
+                      {"env": window_env(window), "before": before, "after": after, "failed": failed,
+                       "stopped": stopped}))
 
     def put_back():
         """Puts each strategy's original active variation back."""
         for key, name in original.items():
             apply_variation(get_strategy({"strategy": key}), name)
 
-    return start_job(f"Batch run ({len(picks)} runs)", steps, keep_going=True, cleanup=put_back,
-                     info={"runs": runs, "window": window_label({"window": window})})
+    return start_job(f"Batch run ({len(picks)} runs)", steps, keep_going=True, cleanup=put_back, stoppable=True,
+                     info={"runs": runs, "window": window_label({"window": window}),
+                           "split": ({"date": split, "pick": window_label({"window": {"start": window["start"], "end": split}}),
+                                      "check": window_label({"window": {"start": next_day(split), "end": window["end"]}})}
+                                     if split else None)})
+
+
+def act_stop_job(body):
+    """Stops the running backtest, batch or checks: ends the program that
+    is running now and skips the rest. Runs that already finished stay in
+    History, and a batch still puts your active variations back."""
+    with job_lock:
+        if not job or job["status"] != "running":
+            raise ValueError("Nothing is running.")
+        if not job.get("stoppable"):
+            raise ValueError("This one can't be stopped safely. Wait for it to finish.")
+        job["stopRequested"] = True
+        proc = job_proc
+    if proc and proc.poll() is None:
+        proc.terminate()
+    return {"message": "Stopping..."}
 
 
 def act_job_status(body):
@@ -2640,6 +3096,9 @@ ACTIONS = {
     "renameStrategy": act_rename_strategy,
     "allVariations": act_all_variations,
     "runBatch": act_run_batch,
+    "runChecks": act_run_checks,
+    "stopJob": act_stop_job,
+    "dataHealth": act_data_health,
     "compareList": act_compare_list,
     "compare": act_compare,
     "compareTrades": act_compare_trades,

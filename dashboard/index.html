@@ -104,7 +104,7 @@
   /* ---------- Bars, inputs ---------- */
   .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 18px; }
   .bar .spacer { flex: 1; }
-  input[type=text], input[type=number], select, textarea { font: inherit; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--light); color: var(--dark); }
+  input[type=text], input[type=search], input[type=number], select, textarea { font: inherit; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--light); color: var(--dark); }
   input.changed, select.changed { border-color: var(--gold); background: #FFFBEE; }
 
   /* ---------- Message strip ---------- */
@@ -229,6 +229,7 @@
   /* ---------- Overfitting warning ---------- */
   .warnbox { background: #FFF4E0; border: 1px solid #F0D49A; border-radius: 10px; padding: 12px 16px; margin-bottom: 18px; line-height: 1.5; }
   .warnbox b { color: #8A5A00; }
+  .cmp-sec td { background: #F4F1EC; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; padding-top: 10px; }
 
   /* ---------- Settings tab ---------- */
   /* Collapsible settings sections (click the title to open or close). */
@@ -307,6 +308,10 @@
   .batch-group { border-top: 1px solid var(--line); padding-top: 6px; margin-top: 6px; }
   .batch-pick label { display: flex; gap: 8px; align-items: center; padding: 4px 0; font-weight: normal; }
   .batch-list td, .batch-list th { padding: 6px 10px; }
+  .overfit { font-size: 12px; font-weight: 400; margin-left: 8px; }
+  .overfit.warn { color: #8A5A00; background: #FFF4E0; border: 1px solid #F0D49A; border-radius: 6px; padding: 1px 6px; }
+  .okbox { background: #EAF5EC; border: 1px solid #B9DCC0; border-radius: 10px; padding: 12px 16px; line-height: 1.5; }
+  .split-box { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; }
   .job-ok { color: var(--green); font-weight: 700; }
   .job-bad { color: var(--red); font-weight: 700; }
   .job pre { max-height: 300px; overflow: auto; background: var(--dark); color: #DDD; padding: 10px 12px; border-radius: 8px; font-size: 12px; margin: 0; white-space: pre-wrap; }
@@ -359,7 +364,7 @@
 
   <!-- Progress of the current or last job (hidden until one runs) -->
   <div class="job" id="jobBox" style="display:none">
-    <div class="job-head"><b id="jobTitle"></b><span class="spacer"></span><button class="small" id="jobClose" onclick="closeJob()">Close</button></div>
+    <div class="job-head"><b id="jobTitle"></b><span class="spacer"></span><button class="small danger" id="jobStop" onclick="stopJob()" style="display:none">Stop</button><button class="small" id="jobClose" onclick="closeJob()">Close</button></div>
     <div class="job-progress"><span class="spin"></span><span id="jobProgress"></span></div>
     <div id="jobRuns"></div>
     <pre id="jobLog"></pre>
@@ -1766,7 +1771,7 @@
         var total = v.names.filter(function (n) { return v.groups[n] === g; }).length;
         var jg = esc(JSON.stringify(g));
         if (!names.length && (q || total)) return '';     // hide groups with no matches (empty groups still show)
-        return '<details class="vb-group" open><summary>' + esc(g) + ' <span class="count sub">' + names.length + '</span><span class="spacer"></span>' +
+        return '<details class="vb-group" open><summary>' + esc(g) + ' <span class="count sub">' + names.length + '</span>' + overfitTag(v, g) + '<span class="spacer"></span>' +
           (g !== 'Ungrouped' ? '<button class="small" onclick="event.preventDefault(); renameGroup(' + jg + ')">Rename group</button>' : '') +
           (!total && g !== 'Ungrouped' ? '<button class="small danger" onclick="event.preventDefault(); deleteGroup(' + jg + ')">Delete group</button>' : '') +
           '</summary>' + (names.length ? names.map(function (n) { return variationRowHtml(n, false); }).join('')
@@ -1777,6 +1782,18 @@
       html = shown.length ? '<div class="vb-group">' + shown.map(function (n) { return variationRowHtml(n, true); }).join('') + '</div>' : '';
     }
     document.getElementById('vbList').innerHTML = html || '<div class="empty">No variations match.</div>';
+  }
+
+  // Overfitting counter for a group: how many of its variations were run on
+  // the same test dates. Over 5 gets a warning, because the more you try on
+  // the same data, the more likely the best result is luck.
+  function overfitTag(v, g) {
+    var t = (v.groupTests || {})[g];
+    if (!t || t.count < 2) return '';
+    var tip = t.count + ' variations of this group were tested on ' + t.dates + '. The more you try on the same dates, ' +
+      'the more likely the best one only looks good by luck. Confirm a winner on dates it was not picked on (pick-then-check).';
+    return t.warn ? ' <span class="overfit warn" title="' + esc(tip) + '">&#9888; ' + t.count + ' tried on the same dates</span>'
+      : ' <span class="overfit sub" title="' + esc(tip) + '">' + t.count + ' tried on the same dates</span>';
   }
 
   // Makes a new, empty group, then reopens Browse.
@@ -1873,7 +1890,7 @@
 
   var cmpRuns = [];      // every logged run from every strategy
   var cmpPick = {};      // picked runs, keyed "strategy|id"
-  var cmpMax = 4;
+  var cmpMax = 6;
   var cmpLast = null;    // the last comparison shown (for packaging)
   var cmpLastPicks = []; // the runs in it
   var cmpChart = null;   // its profit-over-time chart
@@ -1932,8 +1949,49 @@
     ['Average loss', 'avgLoss', 'money', 'low', true],
     ['Avg win / avg loss', 'winLossRatio', 'num', 'high', false],
     ['Average R per trade', 'avgR', 'num', 'high', false],
-    ['Trades', 'trades', 'int', null, false]
+    ['Trades', 'trades', 'int', null, false],
+    // One-item rows are section headings.
+    ['Longs vs shorts'],
+    ['Longs: net profit', 'longNet', 'money', 'high', true],
+    ['Longs: trades', 'longTrades', 'int', null, false],
+    ['Longs: profit factor', 'longPF', 'num', 'high', false],
+    ['Shorts: net profit', 'shortNet', 'money', 'high', true],
+    ['Shorts: trades', 'shortTrades', 'int', null, false],
+    ['Shorts: profit factor', 'shortPF', 'num', 'high', false],
+    ['Risk'],
+    ['Largest single loss', 'largestLoss', 'money', 'high', true],
+    ['Longest losing streak (trades)', 'losingStreak', 'int', 'low', false],
+    ['Typical stop distance (points)', 'typicalStop', 'num', null, false],
+    ['Typical risk per trade', 'typicalRisk', 'money', null, true],
+    ['Largest risk on one trade', 'maxRisk', 'money', 'low', true],
+    ['Accounts and costs (same trades, same size, wiped out = under $100)'],
+    ['Starting with $1,000', 'acct1000', 'text', null, false],
+    ['Starting with $2,500', 'acct2500', 'text', null, false],
+    ['Starting with $5,000', 'acct5000', 'text', null, false],
+    ['Net at $0.95 commission per side', 'costCheckNet', 'money', 'high', true]
   ];
+
+  // The full list of rows for these columns: CMP_ROWS, then signals skipped
+  // (only runs that recorded them), then one net-profit row per year.
+  function cmpRowsFor(cols) {
+    var rows = CMP_ROWS.slice();
+    if (cols.some(function (c) { return c.stats.skipped; })) {
+      rows.splice(rows.indexOf(rows.filter(function (r) { return r[1] === 'trades'; })[0]) + 1, 0,
+        ['Signals skipped', 'skippedTotal', 'int', null, false]);
+      cols.forEach(function (c) { c.stats.skippedTotal = c.stats.skipped ? c.stats.skipped.total : null; });
+    }
+    var years = {};
+    cols.forEach(function (c) { Object.keys(c.stats.byYear || {}).forEach(function (y) { years[y] = 1; }); });
+    var ys = Object.keys(years).sort();
+    if (ys.length) {
+      rows.push(['Year by year (net profit after costs)']);
+      ys.forEach(function (y) {
+        cols.forEach(function (c) { c.stats['year' + y] = (c.stats.byYear || {})[y] != null ? c.stats.byYear[y] : null; });
+        rows.push([y, 'year' + y, 'money', 'high', true]);
+      });
+    }
+    return rows;
+  }
 
   // Asks the server for the side-by-side numbers and draws them.
   function runCompare() {
@@ -1948,6 +2006,8 @@
     var cols = d.columns;
     var show = function (v, how) {
       if (v == null) return '<span class="sub">-</span>';
+      // Text rows: a wiped-out small account shows in red.
+      if (how === 'text') return /^WIPED/.test(v) ? '<span class="job-bad">' + esc(v) + '</span>' : esc(v);
       if (how === 'money') return money(v);
       if (how === 'pct') return v.toFixed(1) + '%';
       if (how === 'int') return Number(v).toLocaleString('en-US');
@@ -1970,7 +2030,11 @@
         // The run's note is left out here (it is in the run list above and can be long).
         '<span class="sub">Dates: ' + esc(c.window) + '<br>Run ' + esc(c.when) + '</span></th>';
     }).join('') + '</tr></thead><tbody>';
-    CMP_ROWS.forEach(function (row) {
+    cmpRowsFor(cols).forEach(function (row) {
+      if (row.length === 1) {   // a section heading across the table
+        html += '<tr class="cmp-sec"><td colspan="' + (cols.length + 1) + '">' + esc(row[0]) + '</td></tr>';
+        return;
+      }
       var vals = cols.map(function (c) { return c.stats[row[1]]; });
       var real = vals.filter(function (v) { return v != null; });
       // Highlight the best only when there is something to compare, and not
@@ -1980,8 +2044,11 @@
         best = row[3] === 'high' ? Math.max.apply(null, real) : Math.min.apply(null, real);
         if (real.every(function (v) { return v === best; })) best = null;   // all tied
       }
-      html += '<tr><td>' + esc(row[0]) + '</td>' + vals.map(function (v) {
-        return '<td' + (best != null && v === best ? ' class="best"' : '') + '>' + show(v, row[2]) + '</td>';
+      html += '<tr><td>' + esc(row[0]) + '</td>' + vals.map(function (v, ci) {
+        // Signals skipped: hover to see why they were skipped.
+        var sk = row[1] === 'skippedTotal' && cols[ci].stats.skipped;
+        var tip = sk ? ' title="' + esc(Object.keys(sk.why).map(function (k) { return k + ': ' + sk.why[k]; }).join('\n')) + '"' : '';
+        return '<td' + tip + (best != null && v === best ? ' class="best"' : '') + '>' + show(v, row[2]) + '</td>';
       }).join('') + '</tr>';
     });
     html += '<tr><td>Period</td>' + cols.map(function (c) { return '<td class="mono">' + esc(c.stats.first) + '<br>to ' + esc(c.stats.last) + '</td>'; }).join('') + '</tr>';
@@ -2053,10 +2120,16 @@
       'and one .zip to send, in <b>mentor-packages/Comparisons/</b>.</p>' +
       '<label>Package name</label><input type="text" id="cmpPkgName" maxlength="60" value="' + esc(suggest) + '">' +
       '<div class="sub" style="margin-top:4px">Suggested name. Keep it or type over it. Today\'s date is added to the front.</div>' +
+      '<div class="split-box" style="margin-top:12px"><label style="display:flex;gap:8px;align-items:center;margin:0">' +
+      '<input type="checkbox" id="cmpReport" checked> <b>Mentor report:</b> add a summary page with a verdict and checks</label>' +
+      '<div class="sub" style="margin:4px 0 6px">Checks each run: made money, held up before and after ' +
+      '<input type="date" id="cmpSplit" value="' + esc(lastSplitDate()) + '" style="width:auto">, survives a $5,000 start, ' +
+      'still profitable at $0.95 per side, and not relying on one good year.</div></div>' +
       '<div class="buttons"><button onclick="closeDialog()">Cancel</button><button class="primary" id="cmpPkgGo">Make package</button></div>');
     document.getElementById('cmpPkgName').select();
     document.getElementById('cmpPkgGo').onclick = function () {
       var name = document.getElementById('cmpPkgName').value;
+      var report = document.getElementById('cmpReport').checked, split = document.getElementById('cmpSplit').value;
       var chart = cmpChart ? cmpChart.toBase64Image('image/png', 1) : null;
       var fail = function (e) { closeDialog(); showMsg('err', e.message); };
       openDialog('<h3>Making the package...</h3><p>Picking trades on the same dates in every run...</p>');
@@ -2089,7 +2162,7 @@
       // 2. Send everything; the server writes the PDF and the zip.
       function send(images) {
       openDialog('<h3>Making the package...</h3><p>Writing the PDF and the zip...</p>');
-      api('makeComparePackage', { runs: cmpLastPicks, name: name, chart: chart, tradeCharts: images }).then(function (d) {
+      api('makeComparePackage', { runs: cmpLastPicks, name: name, chart: chart, tradeCharts: images, report: report, split: split }).then(function (d) {
         openDialog('<h3>Comparison package ready</h3><p>' + esc(d.message) + '</p>' +
           '<div class="buttons"><button onclick="closeDialog()">Close</button>' +
           '<button onclick="openPackage(\'zip\')">Show in Finder</button>' +
@@ -2111,8 +2184,19 @@
       return;
     }
     html += '<div class="bar" style="padding:12px 18px;margin:0;border-bottom:1px solid var(--line)">' +
-      '<span class="sub">Tick 2 to 4 runs to compare them quickly.</span><span class="spacer"></span>' +
+      '<span class="sub">Tick 2 to ' + cmpMax + ' runs to compare them quickly.</span><span class="spacer"></span>' +
       '<button id="histCmpBtn" onclick="compareFromHistory()" disabled>Compare selected</button></div>';
+    // Filters: type to search, or narrow to one variation, one set of dates, or runs that made money.
+    var uniq = function (list) { return list.filter(function (x, k, a) { return x && a.indexOf(x) === k; }).sort(); };
+    var vars = uniq(h.runs.map(function (r) { return r.variation; }));
+    var wins = uniq(h.runs.map(function (r) { return windowText(r.window); }));
+    var opt = function (v, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(v) + '</option>'; };
+    html += '<div class="bar hist-filters" style="padding:10px 18px;margin:0;border-bottom:1px solid var(--line);gap:10px;flex-wrap:wrap">' +
+      '<input type="search" id="hfText" placeholder="Search names and notes" value="' + esc(histFilter.text) + '" oninput="setHistFilter()" style="width:220px">' +
+      '<select id="hfVar" onchange="setHistFilter()"><option value="">Every variation</option>' + vars.map(function (v) { return opt(v, histFilter.variation); }).join('') + '</select>' +
+      '<select id="hfWin" onchange="setHistFilter()"><option value="">Any test dates</option>' + wins.map(function (v) { return opt(v, histFilter.window); }).join('') + '</select>' +
+      '<label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="hfWon" onchange="setHistFilter()"' + (histFilter.won ? ' checked' : '') + '> Made money only</label>' +
+      '<span class="sub" id="hfCount"></span></div>';
     html += '<div class="scroll"><table><thead><tr><th></th><th>When</th><th>Why</th><th>What changed</th><th>Results</th><th></th></tr></thead><tbody>';
     h.runs.forEach(function (r, i) {
       var changed = Object.keys(r.changed || {}).map(function (k) {
@@ -2141,11 +2225,40 @@
       var tick = '<td><input type="checkbox" class="hcmp" data-id="' + esc(r.id) + '" onchange="historyPickChanged(this)"' +
         (r.canPackage ? '' : ' disabled title="This run is from before runs were saved, so its trades are gone."') +
         ' aria-label="Pick this run to compare"></td>';
-      html += '<tr>' + tick + '<td class="mono" style="white-space:nowrap">' + esc(r.when) +
+      // What the filters look at, kept on the row.
+      var made = Object.keys(r.results || {}).some(function (sym) { return (r.results[sym].returnPct || 0) > 0; });
+      html += '<tr class="hrow" data-text="' + esc(((r.variation || '') + ' ' + (r.note || '') + ' ' + r.when).toLowerCase()) +
+        '" data-var="' + esc(r.variation || '') + '" data-win="' + esc(windowText(r.window)) + '" data-won="' + (made ? 1 : 0) + '">' +
+        tick + '<td class="mono" style="white-space:nowrap">' + esc(r.when) +
         '<div class="sub" style="font-size:12px">Dates: ' + esc(windowText(r.window)) + '</div>' + '</td><td>' + (r.variation ? '<div class="var-tag">' + esc(r.variation) + '</div><br>' : '') +
         (esc(r.note) || '<span class="sub">-</span>') + '</td><td>' + changed + '</td><td style="font-size:13px">' + res + write + pkgs + '</td>' + actions + '</tr>';
     });
     document.getElementById('historyBody').innerHTML = html + '</tbody></table></div></div>';
+    applyHistFilter();
+  }
+
+  // History filters, kept while you switch tabs (not saved between visits).
+  var histFilter = { text: '', variation: '', window: '', won: false };
+
+  function setHistFilter() {
+    histFilter = { text: document.getElementById('hfText').value, variation: document.getElementById('hfVar').value,
+                   window: document.getElementById('hfWin').value, won: document.getElementById('hfWon').checked };
+    applyHistFilter();
+  }
+
+  // Hides the rows that do not match and says how many are shown.
+  function applyHistFilter() {
+    var rows = document.querySelectorAll('#historyBody tr.hrow'), shown = 0, f = histFilter;
+    var words = f.text.toLowerCase().split(/\s+/).filter(Boolean);
+    rows.forEach(function (tr) {
+      var ok = words.every(function (w) { return tr.dataset.text.indexOf(w) >= 0; }) &&
+        (!f.variation || tr.dataset.var === f.variation) && (!f.window || tr.dataset.win === f.window) &&
+        (!f.won || tr.dataset.won === '1');
+      tr.style.display = ok ? '' : 'none';
+      if (ok) shown++;
+    });
+    var c = document.getElementById('hfCount');
+    if (c) c.textContent = shown === rows.length ? '' : 'Showing ' + shown + ' of ' + rows.length;
   }
 
   // History: enables "Compare selected" for 2 to 4 ticked runs.
@@ -2210,7 +2323,9 @@
       '<label>Why are you running this? (optional, saved in History)</label>' +
       '<input type="text" id="runNote" maxlength="200" value="' + esc(suggestRunName()) + '" placeholder="e.g. testing first hour only, per mentor">' +
       '<div class="sub" style="margin-top:4px">Suggested name. Keep it or type over it.</div>' +
+      checksLine() + dataHealthHtml() +
       '<div class="buttons"><button onclick="closeDialog()">Cancel</button><button class="primary" id="runOk">Run it</button></div>');
+    fillDataHealth();
     document.getElementById('runNote').select();   // typing replaces the suggestion
     document.getElementById('runOk').onclick = function () {
       var note = document.getElementById('runNote').value;
@@ -2218,6 +2333,47 @@
       closeDialog();
       api('runBacktest', { note: note, start: w.start, end: w.end }).then(startPolling).catch(function (e) { showMsg('err', e.message); });
     };
+  }
+
+  // ---------- Automatic checks ----------
+
+  // One line for the Run dialogs: when the checks last ran and how they did,
+  // plus a button to run them again. The checks re-run backtests with known
+  // answers (for example the baseline -$1,524.50) to catch accidental breaks.
+  function checksLine() {
+    var c = D.checks;
+    var text, cls = 'sub';
+    if (!c) text = 'Automatic checks have not run yet.';
+    else if (c.passed === c.total) text = '&#10003; Automatic checks: all ' + c.total + ' passed (' + esc(c.when) + ').';
+    else { text = '&#9888; Automatic checks: ' + (c.total - c.passed) + ' of ' + c.total + ' FAILED (' + esc(c.when) + '). Results may not be trustworthy until this is fixed.'; cls = 'warnbox'; }
+    return '<div class="' + cls + '" style="margin:12px 0 0;display:flex;gap:10px;align-items:center">' +
+      '<span style="flex:1">' + text + '</span>' +
+      '<button type="button" onclick="runChecks()" title="Re-runs backtests whose results are already known (about 30 seconds). Changes no settings.">Run checks</button></div>';
+  }
+
+  // Data health: filled in after the Run dialogs open (reading the files can
+  // take a few seconds the first time). One line per saved data file.
+  function dataHealthHtml() { return '<div id="dataHealth" class="sub" style="margin:10px 0 0">Checking saved data...</div>'; }
+
+  function fillDataHealth() {
+    api('dataHealth').then(function (d) {
+      var box = document.getElementById('dataHealth');
+      if (!box) return;
+      box.innerHTML = '<b>Saved data:</b> ' + (d.data.length ? d.data.map(function (f) {
+        if (f.error) return esc(f.symbol + ' ' + f.minutes + '-min') + ': <span class="job-bad">could not read (' + esc(f.error) + ')</span>';
+        var warn = [];
+        if (f.short.length) warn.push('<span class="job-bad" title="' + esc(f.short.join(', ')) + '">' + f.short.length + ' day(s) with missing candles</span>');
+        if (f.earlyClose.length) warn.push('<span title="' + esc(f.earlyClose.join(', ')) + '. The market closed at 12:00 PM CT. The backtests trade them until the real close (entries stop 11:30, trades close 11:55) and ignore the after-hours candles ' +
+          '(list in backtest/market_days.py, update it each year).">' + f.earlyClose.length + ' early-close days &#9432;</span>');
+        return esc(f.symbol + ' ' + f.minutes + '-min') + ' up to <b>' + esc(f.last) + '</b> (' + f.days.toLocaleString('en-US') + ' days' +
+          (warn.length ? ', ' + warn.join(', ') : ', no gaps') + ')';
+      }).join(' &middot; ') : 'none yet (the first run downloads it).');
+    }).catch(function () { var box = document.getElementById('dataHealth'); if (box) box.textContent = ''; });
+  }
+
+  function runChecks() {
+    closeDialog();
+    api('runChecks').then(startPolling).catch(function (e) { showMsg('err', e.message); });
   }
 
   // ---------- Run several (batch run) ----------
@@ -2244,16 +2400,18 @@
             var vs = live.filter(function (v) { return s.groups[v] === g; });
             if (!vs.length) return '';
             return '<div class="batch-group"><label style="font-weight:600"><input type="checkbox" class="bgroup" data-strategy="' + esc(s.key) + '" data-group="' + esc(g) + '"> ' +
-              esc(g) + ' <span class="sub">(tick all ' + vs.length + ')</span></label><div style="padding-left:22px">' + vs.map(one).join('') + '</div></div>';
+              esc(g) + ' <span class="sub">(tick all ' + vs.length + ')</span>' + overfitTag(s, g) + '</label><div style="padding-left:22px">' + vs.map(one).join('') + '</div></div>';
           }).join('') + (arch.length ? '<details class="batch-group"><summary class="sub">Archived (' + arch.length + ')</summary><div style="padding-left:22px">' + arch.map(one).join('') + '</div></details>' : '') +
           '</div>';
         }).join('') + '</div>' +
-        windowFieldsHtml() +
+        windowFieldsHtml() + splitFieldsHtml() +
         '<label>Name for this batch (optional, added to each run in History)</label>' +
         '<input type="text" id="batchNote" maxlength="120" placeholder="Tick variations above for a suggested name">' +
         '<div class="sub" style="margin-top:4px">Suggested from what you tick and the dates. Type your own to replace it.</div>' +
+        checksLine() + dataHealthHtml() +
         '<div class="buttons"><button onclick="closeDialog()">Cancel</button><button class="primary" id="batchOk">Run them</button></div>';
       openDialog(html, true);
+      fillDataHealth();
       // Keep the suggested name up to date until you type your own.
       var noteBox = document.getElementById('batchNote'), typed = false;
       var refresh = function () { if (!typed) noteBox.value = suggestBatchName(d.strategies); };
@@ -2277,12 +2435,55 @@
           runs.push({ strategy: b.dataset.strategy, variation: b.dataset.variation });
         });
         if (!runs.length) { showMsg('info', 'Tick at least one variation.'); return; }
-        var w = readWindow(), note = document.getElementById('batchNote').value;
+        var w = readWindow(), note = document.getElementById('batchNote').value, split = readSplit();
         closeDialog();
-        api('runBatch', { runs: runs, start: w.start, end: w.end, note: note }).then(startPolling)
+        api('runBatch', { runs: runs, start: w.start, end: w.end, note: note, split: split }).then(startPolling)
           .catch(function (e) { showMsg('err', e.message); });
       };
     }).catch(function (e) { showMsg('err', e.message); });
+  }
+
+  // ---------- Pick-then-check (for Run several) ----------
+
+  // Splits each run's results at a date: the PICK period (start to that date)
+  // is where you choose a winner, the CHECK period (after it) shows whether
+  // the winner still works on data it was not picked on. Remembered here.
+  function splitFieldsHtml() {
+    var sp = { on: true, date: '2024-12-31' };
+    try { sp = JSON.parse(localStorage.getItem('zayaSplit') || 'null') || sp; } catch (e) { /* use the defaults */ }
+    return '<div class="split-box"><label style="display:flex;gap:8px;align-items:center;margin:0">' +
+      '<input type="checkbox" id="splitOn"' + (sp.on ? ' checked' : '') + '> <b>Pick-then-check:</b> split each run after ' +
+      '<input type="date" id="splitDate" value="' + esc(sp.date) + '" style="width:auto"></label>' +
+      '<div class="sub" style="margin-top:4px">Pick the winner on trades up to that date, then see if it still made money after it. ' +
+      'A variation &quot;held up&quot; if it made money in both periods. No extra runs: each run is just split by date.</div></div>';
+  }
+
+  // The last pick-then-check date used (2024-12-31 if none yet).
+  function lastSplitDate() {
+    try { return (JSON.parse(localStorage.getItem('zayaSplit') || 'null') || {}).date || '2024-12-31'; } catch (e) { return '2024-12-31'; }
+  }
+
+  // The split date to send ("" = off), remembered for next time.
+  function readSplit() {
+    var on = document.getElementById('splitOn').checked, date = document.getElementById('splitDate').value;
+    try { localStorage.setItem('zayaSplit', JSON.stringify({ on: on, date: date || '2024-12-31' })); } catch (e) { /* fine */ }
+    return on ? date : '';
+  }
+
+  // The pick-then-check summary under the batch checklist: which run was best
+  // in the pick period, and whether it held up in the check period.
+  function splitSummaryHtml(j, done) {
+    if (!j.split || done.length < 2) return '';    // needs at least two runs to pick between
+    var best = done.slice().sort(function (a, b) { return b.split.pick.net - a.split.pick.net; })[0];
+    var held = done.filter(function (r) { return r.split.heldUp; });
+    var checkBest = done.slice().sort(function (a, b) { return b.split.check.net - a.split.check.net; })[0];
+    var ok = best.split.heldUp;
+    return '<div class="' + (ok ? 'okbox' : 'warnbox') + '" style="margin:8px 0">' +
+      '<b>Pick-then-check.</b> Best in the pick period (' + esc(j.split.pick) + '): <b>' + esc(best.variation) + '</b> (' + money(best.split.pick.net) + '). ' +
+      'In the check period (' + esc(j.split.check) + ') it made ' + money(best.split.check.net) + ', so it ' +
+      (ok ? '<b>held up</b>.' : '<b>did not hold up</b>. Treat its pick-period result as luck until proven otherwise.') +
+      (checkBest !== best ? ' Best in the check period was ' + esc(checkBest.variation) + ' (' + money(checkBest.split.check.net) + ').' : '') +
+      ' ' + held.length + ' of ' + done.length + ' made money in both periods.</div>';
   }
 
   // Suggested batch name from the ticked variations and the dates, for example
@@ -2309,22 +2510,35 @@
   // summary that confirms every run worked and used the same dates.
   function batchChecklistHtml(j) {
     if (!j.runs) return '';
-    var icon = { waiting: '&#9675;', running: '&#9654;', done: '<span class="job-ok">&#10003;</span>', failed: '<span class="job-bad">&#10007;</span>' };
-    var html = '<table class="batch-list" style="margin:8px 0"><thead><tr><th></th><th>Run</th><th>Trades</th><th>First to last trade</th><th>Inside the dates?</th><th>Net after costs</th></tr></thead><tbody>' +
+    var icon = { waiting: '&#9675;', running: '&#9654;', done: '<span class="job-ok">&#10003;</span>', failed: '<span class="job-bad">&#10007;</span>',
+                 stopped: '<span class="job-bad">&#9632;</span>' };
+    var sp = !!j.split;
+    var spCells = function (r) {    // pick / check / held up columns (only with pick-then-check on)
+      if (!sp) return '';
+      if (!r.split) return '<td></td><td></td><td></td>';
+      return '<td>' + money(r.split.pick.net) + ' <span class="sub">(' + r.split.pick.trades + ')</span></td>' +
+        '<td>' + money(r.split.check.net) + ' <span class="sub">(' + r.split.check.trades + ')</span></td>' +
+        '<td>' + (r.split.heldUp ? '<span class="job-ok">Held up</span>' : '<span class="job-bad">No</span>') + '</td>';
+    };
+    var html = '<table class="batch-list" style="margin:8px 0"><thead><tr><th></th><th>Run</th><th>Trades</th><th>First to last trade</th><th>Inside the dates?</th><th>Net after costs</th>' +
+      (sp ? '<th>Pick period</th><th>Check period</th><th>Held up?</th>' : '') + '</tr></thead><tbody>' +
       j.runs.map(function (r) {
         return '<tr><td>' + icon[r.status] + '</td><td><b>' + esc(r.strategyName) + '</b> &middot; ' + esc(r.variation) + '</td>' +
           '<td>' + (r.status === 'done' ? r.trades.toLocaleString('en-US') : '<span class="sub">' + esc(r.status) + '</span>') + '</td>' +
           '<td class="mono">' + (r.first ? esc(r.first) + ' to ' + esc(r.last) : '') + '</td>' +
           '<td>' + (r.status === 'done' ? (r.insideWindow ? '<span class="job-ok">Yes</span>' : '<span class="job-bad">No</span>') : '') + '</td>' +
-          '<td>' + (r.status === 'done' ? money(r.net) : '') + '</td></tr>';
+          '<td>' + (r.status === 'done' ? money(r.net) : '') + '</td>' + spCells(r) + '</tr>';
       }).join('') + '</tbody></table>';
     if (j.status === 'running') return html + '<div class="sub">Test dates for every run: ' + esc(j.window) + '</div>';
     var done = j.runs.filter(function (r) { return r.status === 'done'; });
     var allOk = done.length === j.runs.length && done.every(function (r) { return r.insideWindow; });
-    html += allOk
+    if (j.status === 'stopped') {
+      html += '<div class="job-bad" style="margin:6px 0">Stopped by you: ' + done.length + ' of ' + j.runs.length + ' runs finished and are saved in History.</div>';
+    } else html += allOk
       ? '<div class="job-ok" style="margin:6px 0">All ' + done.length + ' runs finished and used the same test dates (' + esc(j.window) + '). Safe to compare.</div>'
       : '<div class="job-bad" style="margin:6px 0">' + (j.runs.length - done.length) + ' run(s) did not finish' +
         (done.some(function (r) { return !r.insideWindow; }) ? ', and some trades fell outside the dates' : '') + '. See the log below.</div>';
+    html += splitSummaryHtml(j, done.filter(function (r) { return r.split; }));
     if (done.length >= 2) {
       html += '<button class="primary" onclick="compareBatch()">Compare these' + (done.length > cmpMax ? ' (first ' + cmpMax + ')' : '') + '</button>';
     }
@@ -2446,7 +2660,14 @@
       if (j.status === 'running') { jobTimer = setTimeout(pollJob, 1000); return; }
       document.getElementById('runBtn').disabled = document.getElementById('batchBtn').disabled = false;
       load().then(function () {
-        if (j.status === 'done') {
+        if (j.title === 'Automatic checks' && D.checks) {
+          // Say how the checks went, not just whether the job finished.
+          var c = D.checks;
+          showMsg(c.passed === c.total ? 'ok' : 'err', c.passed === c.total ? 'All ' + c.total + ' automatic checks passed.' :
+            (c.total - c.passed) + ' of ' + c.total + ' automatic checks failed. See the log below.');
+        } else if (j.status === 'stopped') {
+          showMsg('info', j.title + ' stopped. Runs that finished are saved in History.');
+        } else if (j.status === 'done') {
           showMsg('ok', j.title + ' finished.');
           if (j.title === 'Backtest') showTab('results');
         } else {
@@ -2462,7 +2683,9 @@
     box.className = 'job ' + j.status;
     document.getElementById('jobTitle').textContent = j.title;
     document.getElementById('jobProgress').textContent =
-      j.status === 'running' ? 'Working...' : j.status === 'done' ? 'Done' : 'Stopped with a problem';
+      j.status === 'running' ? 'Working... ' + jobTimeText(j) : j.status === 'done' ? 'Done' :
+      j.status === 'stopped' ? 'Stopped by you' : 'Stopped with a problem';
+    document.getElementById('jobStop').style.display = j.status === 'running' && j.stoppable ? '' : 'none';
     if (j.runs) lastBatchRuns = j.runs;
     document.getElementById('jobRuns').innerHTML = batchChecklistHtml(j);
     var log = document.getElementById('jobLog');
@@ -2472,6 +2695,28 @@
   }
 
   function closeJob() { document.getElementById('jobBox').style.display = 'none'; }
+
+  // "2:05 so far, about 3 min left": the estimate uses how long the finished
+  // runs of this batch took, so it only appears after the first one is done.
+  function jobTimeText(j) {
+    var mins = function (sec) { sec = Math.max(0, Math.round(sec)); return Math.floor(sec / 60) + ':' + ('0' + sec % 60).slice(-2); };
+    var text = mins(Date.now() / 1000 - j.started) + ' so far';
+    var done = (j.runs || []).filter(function (r) { return r.seconds; });
+    if (done.length) {
+      var avg = done.reduce(function (a, r) { return a + r.seconds; }, 0) / done.length;
+      var left = j.runs.filter(function (r) { return r.status === 'waiting'; }).length * avg;
+      var cur = j.runs.filter(function (r) { return r.status === 'running'; })[0];
+      if (cur && cur.startedAt) left += Math.max(0, avg - (Date.now() / 1000 - cur.startedAt));
+      text += left < 1 ? ', almost done' : left < 60 ? ', under a minute left' : ', about ' + Math.round(left / 60) + ' min left';
+    }
+    return text;
+  }
+
+  // Stop: ends the run in progress and skips the rest (asks first).
+  function stopJob() {
+    if (!confirm('Stop now? The run in progress is not saved. Runs that already finished stay in History.')) return;
+    api('stopJob').then(function (d) { showMsg('info', d.message); }).catch(function (e) { showMsg('err', e.message); });
+  }
 
   // ---------- Quit ----------
 

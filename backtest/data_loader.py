@@ -16,6 +16,7 @@ import pandas as pd
 from dotenv import load_dotenv
 
 import settings
+from market_days import trim_early_closes
 
 # Load the API keys from the .env file in the main ZayaImari folder
 # (one level up from this backtest folder).
@@ -103,5 +104,8 @@ def load_candles(symbol, timeframe_minutes=None, start_date=None):
     # Keep only regular market hours (skip pre-market and after-hours).
     clock = table["timestamp"].dt.time
     table = table[(clock >= MARKET_OPEN) & (clock < MARKET_CLOSE)]
+
+    # On early-close days, drop the after-hours candles after 12:00 PM (see market_days.py).
+    table = trim_early_closes(table)
 
     return table.sort_values("timestamp").reset_index(drop=True)

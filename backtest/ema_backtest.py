@@ -20,12 +20,14 @@ The candle-timing rules (cautious on purpose):
     trail). The new stop counts from the NEXT candle.
 """
 
+import json
 import os
 
 import pandas as pd
 
 import ema_settings as s
 from test_window import describe as window_text, in_window
+from market_days import close_time
 from ema_strategy import add_indicators, to_mnq_prices
 
 # Always use the "results" folder next to this file.
@@ -327,8 +329,9 @@ def run_backtest(symbol, table):
 
         # A. Fill a signal from the previous candle at this candle's open.
         if pending is not None:
+            # On early-close (half) days entries stop 3 hours earlier (see market_days.py).
             if (position is None and candle.day == pending.day and in_window(candle.day)
-                    and s.ENTRY_WINDOW_START <= candle.clock <= s.ENTRY_WINDOW_END):
+                    and s.ENTRY_WINDOW_START <= candle.clock <= close_time(candle.day, s.ENTRY_WINDOW_END)):
                 position, why = open_trade(pending, candle, pending_long, pending_cross)
                 if why:
                     skipped[why] = skipped.get(why, 0) + 1
@@ -337,8 +340,10 @@ def run_backtest(symbol, table):
         # B. Manage the open trade with this candle.
         if position is not None:
             exit_price, reason = None, None
-            if candle.clock >= s.FORCE_CLOSE_TIME:
-                exit_price, reason = candle.open, "end of day (2:55 PM close)"
+            force_close = close_time(candle.day, s.FORCE_CLOSE_TIME)    # 11:55 on half days
+            if candle.clock >= force_close:
+                exit_price, reason = candle.open, ("end of day (2:55 PM close)" if force_close == s.FORCE_CLOSE_TIME
+                                                   else "end of day (half day, 11:55 AM close)")
             else:
                 track_best(position, candle)
                 hit = check_stop(position, candle)
@@ -446,6 +451,9 @@ def main():
 
         trades.to_csv(os.path.join(RESULTS_FOLDER, f"ema_trades_{label}.csv"), index=False)
         days.to_csv(os.path.join(RESULTS_FOLDER, f"ema_daily_{label}.csv"), index=False)
+        # Signals that were skipped and why, so the dashboard can show them in Compare.
+        with open(os.path.join(RESULTS_FOLDER, f"ema_skipped_{label}.json"), "w") as f:
+            json.dump(skipped, f)
         print(f"Every trade saved to results/ema_trades_{label}.csv")
 
     print("\nReminder: past results do not guarantee future results.")

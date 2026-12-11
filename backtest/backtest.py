@@ -20,6 +20,7 @@ import pandas as pd
 
 import settings
 from test_window import describe as window_text, in_window
+from market_days import close_time   # earlier close on half days
 from strategy import Candle, SupplyDemandStrategy
 
 # Always use the "results" folder next to this file, no matter where the bot is run from.
@@ -219,7 +220,9 @@ def run_backtest(symbol, table):
 
         # B. Manage the open trade with this candle.
         if position is not None:
-            if manage_position(position, candle, force_close_time):
+            # On early-close (half) days the force close moves 3 hours earlier (see market_days.py).
+            close_at = _to_time(close_time(str(candle.time)[:10], settings.FORCE_CLOSE_TIME))
+            if manage_position(position, candle, close_at):
                 record = trade_record(symbol, position, candle.time)
                 trades.append(record)
                 equity += record["profit"]
