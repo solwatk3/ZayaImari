@@ -60,7 +60,7 @@ PINS_FILE = os.path.join(DASH_DIR, "pins.json")               # settings pinned 
 
 # Pinned settings for a strategy that has never been pinned (the ones its tests change most).
 DEFAULT_PINS = {
-    "ema": ["ENTRY_MODE", "RETEST_WINDOW_CANDLES", "TAKE_PROFIT_AT_R", "TRAIL_START_AT_R", "BREAKEVEN_AT_R",
+    "ema": ["ENTRY_MODE", "RETEST_WINDOW_CANDLES", "TRADE_DIRECTION", "TAKE_PROFIT_AT_R", "TRAIL_START_AT_R", "BREAKEVEN_AT_R",
             "MAX_STOP_POINTS", "DAILY_LOSS_LIMIT", "TIMEFRAME_MINUTES"],
     "sd": ["ENTRY_TYPE", "A_PLUS_ONLY", "TRADE_WINDOW_START", "TRADE_WINDOW_END", "RISK_PER_TRADE_PCT",
            "MAX_TRADES_PER_DAY", "MOVE_STOP_TO_BREAKEVEN", "TIMEFRAME_MINUTES"],
@@ -128,6 +128,7 @@ CHOICES = {
     "ENTRY_TYPE": ["zone_edge", "conservative"],
     "DATA_FEED": ["sip", "iex"],
     "ENTRY_MODE": ["crossover", "retest_touch", "retest_rejection"],
+    "TRADE_DIRECTION": ["both", "long"],
 }
 
 # Settings that can be left empty (saved as None).

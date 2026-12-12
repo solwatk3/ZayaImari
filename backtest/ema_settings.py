@@ -71,6 +71,11 @@ ENTRY_MODE = "retest_touch"
 # crossover candle (6 = 30 minutes, 12 = 60 minutes on 5-minute candles).
 RETEST_WINDOW_CANDLES = 6
 
+# Which trades to take: "both" = longs and shorts (original), "long" = longs
+# only (short signals are still watched, so they cancel setups the same way,
+# but no short trade is opened).
+TRADE_DIRECTION = "both"
+
 # ---------------------------------------------------------------
 # STOP-LOSS (swing-based)
 # ---------------------------------------------------------------

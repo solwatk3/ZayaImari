@@ -329,8 +329,11 @@ def run_backtest(symbol, table):
 
         # A. Fill a signal from the previous candle at this candle's open.
         if pending is not None:
+            if not pending_long and s.TRADE_DIRECTION == "long":
+                # Longs only: the short signal is not traded (everything else is unchanged).
+                skipped["short signal (longs only)"] = skipped.get("short signal (longs only)", 0) + 1
             # On early-close (half) days entries stop 3 hours earlier (see market_days.py).
-            if (position is None and candle.day == pending.day and in_window(candle.day)
+            elif (position is None and candle.day == pending.day and in_window(candle.day)
                     and s.ENTRY_WINDOW_START <= candle.clock <= close_time(candle.day, s.ENTRY_WINDOW_END)):
                 position, why = open_trade(pending, candle, pending_long, pending_cross)
                 if why:
@@ -439,7 +442,8 @@ def main():
     os.makedirs(RESULTS_FOLDER, exist_ok=True)
     print("Running EMA crossing backtest (1-minute candles)...")
     print(f"Trades taken from {window_text()}")
-    print(f"Entry mode: {s.ENTRY_MODE}" + (f" (retest window {s.RETEST_WINDOW_CANDLES} candles)" if s.ENTRY_MODE != "crossover" else ""))
+    print(f"Entry mode: {s.ENTRY_MODE}" + (f" (retest window {s.RETEST_WINDOW_CANDLES} candles)" if s.ENTRY_MODE != "crossover" else "")
+          + ("  |  LONGS ONLY" if s.TRADE_DIRECTION == "long" else ""))
     if s.QQQ_TO_MNQ:
         print(f"Note: QQQ prices x {s.QQQ_TO_MNQ} stand in for MNQ until real MNQ data is added.")
 

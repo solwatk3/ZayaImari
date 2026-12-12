@@ -1,6 +1,6 @@
 # ZayaImari - Progress
 
-_Last updated: 2026-12-07_
+_Last updated: 2026-12-12_
 
 ## ✅ Done
 - [x] Strategy rules coded (`backtest/strategy.py`): trend, break of structure, zone tap, conservative entry
@@ -21,13 +21,21 @@ _Last updated: 2026-12-07_
 - [x] History tab: package or delete any run; each run's trades saved in `dashboard/run-archive/` (2026-12-07)
 - [x] Dashboard polish: collapsible Results and Settings boxes, Cmd+Enter shortcut, accessible tab bar (2026-12-07)
 - [x] First EMA Cross mentor packages made (2026-12-07)
+- [x] Mentor exit tests, max stop caps, EMA 9 retest (6/12 candles, touch/rejection): built, run, reported (2026-12-08 to 12-11)
+- [x] Dashboard: variations + groups + Browse, Compare tab (up to 6 runs), comparison packages with same-date charts, test dates, Run several, Settings redesign with pins (2026-12-08 to 12-11)
+- [x] Dashboard: automatic checks (`backtest/checks.py`), pick-then-check, mentor report page, small-account and cost checks, History filters, Stop button, data health line, overfitting counter (2026-12-11)
+- [x] Half days fixed: after-hours candles removed, trades only until the real close (option C, mentor approved) (`backtest/market_days.py`) (2026-12-11)
+- [x] Longs-only setting (TRADE_DIRECTION) + Direction tests variations (2026-12-11)
+- [x] Mentor reports: half-day correction, Retest 12 longs vs shorts + data checks, Drawdowns and market conditions (2026-12-11)
 
 ## 🔄 In Progress
-- [ ] Commit today's work: first fix the stray "BBB" in Supply & Demand SYMBOLS (`backtest/settings.py`), then commit and push
+- [ ] Commit and push the longs-only work (git commands in the last chat; CLAUDE.md left out)
+- [ ] Waiting on the mentor's answer to the Drawdowns and market conditions report
 
 ## ⏭️ Next
-- [ ] Apply the mentor's adjustments to the EMA Cross strategy (she is sending them next session); re-run and compare in History
-- [ ] Pick a daily loss limit and max stop distance (MAX_STOP_POINTS) with the mentor, using the stop-distance and daily results from the EMA package
-- [ ] Get real MNQ 1-minute data (Databento or AMP/NinjaTrader export) and re-run EMA Cross
-- [ ] Supply & Demand: review sample trades with mentor on TradingView; fix how the bot reads zones / break of structure if needed (note: no trades ever start at 8-9 AM)
+- [ ] If the mentor agrees: test ONE trend-vs-chop filter the bot can measure before entry, fixed in advance, with pick-then-check (pick 2021-2024, check 2025-2026)
+- [ ] Real MNQ data test of 12 Touch: on hold (Sol said no to Databento for now; other options: FirstRate Data, AMP Rithmic history)
+- [ ] #11 from the improvement list: split `dashboard/server.py` and `index.html` into smaller files (big restructure, re-run all checks after)
+- [ ] Update `backtest/market_days.py` with each year's early-close days
+- [ ] Supply & Demand: review sample trades with mentor on TradingView
 - [ ] Later: build the live paper-trading bot (`broker/`, `data_feed/`, `risk/`)

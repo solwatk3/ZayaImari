@@ -33,7 +33,8 @@
       "DAILY_LOSS_LIMIT": 0,
       "MAX_STOP_POINTS": 0,
       "ENTRY_MODE": "crossover",
-      "RETEST_WINDOW_CANDLES": 12
+      "RETEST_WINDOW_CANDLES": 12,
+      "TRADE_DIRECTION": "both"
     },
     "Mentor V1 (5-min)": {
       "SYMBOLS": [
@@ -67,7 +68,8 @@
       "DAILY_LOSS_LIMIT": 0,
       "MAX_STOP_POINTS": 0,
       "ENTRY_MODE": "crossover",
-      "RETEST_WINDOW_CANDLES": 12
+      "RETEST_WINDOW_CANDLES": 12,
+      "TRADE_DIRECTION": "both"
     },
     "Exit test: trail 1R, close 2R (5-min)": {
       "SYMBOLS": [
@@ -101,7 +103,8 @@
       "DAILY_LOSS_LIMIT": 0,
       "MAX_STOP_POINTS": 0,
       "ENTRY_MODE": "crossover",
-      "RETEST_WINDOW_CANDLES": 12
+      "RETEST_WINDOW_CANDLES": 12,
+      "TRADE_DIRECTION": "both"
     },
     "Trail from 1R only (5-min)": {
       "SYMBOLS": [
@@ -135,7 +138,8 @@
       "DAILY_LOSS_LIMIT": 0,
       "MAX_STOP_POINTS": 0,
       "ENTRY_MODE": "crossover",
-      "RETEST_WINDOW_CANDLES": 12
+      "RETEST_WINDOW_CANDLES": 12,
+      "TRADE_DIRECTION": "both"
     },
     "2R target only (5-min)": {
       "SYMBOLS": [
@@ -169,7 +173,8 @@
       "DAILY_LOSS_LIMIT": 0,
       "MAX_STOP_POINTS": 0,
       "ENTRY_MODE": "crossover",
-      "RETEST_WINDOW_CANDLES": 12
+      "RETEST_WINDOW_CANDLES": 12,
+      "TRADE_DIRECTION": "both"
     },
     "Cap A: 25 pts (2R target, 5-min)": {
       "SYMBOLS": [
@@ -203,7 +208,8 @@
       "DAILY_LOSS_LIMIT": 0,
       "MAX_STOP_POINTS": 25,
       "ENTRY_MODE": "crossover",
-      "RETEST_WINDOW_CANDLES": 12
+      "RETEST_WINDOW_CANDLES": 12,
+      "TRADE_DIRECTION": "both"
     },
     "Cap B: 50 pts (2R target, 5-min)": {
       "SYMBOLS": [
@@ -237,7 +243,8 @@
       "DAILY_LOSS_LIMIT": 0,
       "MAX_STOP_POINTS": 50,
       "ENTRY_MODE": "crossover",
-      "RETEST_WINDOW_CANDLES": 12
+      "RETEST_WINDOW_CANDLES": 12,
+      "TRADE_DIRECTION": "both"
     },
     "Cap C: 75 pts (2R target, 5-min)": {
       "SYMBOLS": [
@@ -271,7 +278,8 @@
       "DAILY_LOSS_LIMIT": 0,
       "MAX_STOP_POINTS": 75,
       "ENTRY_MODE": "crossover",
-      "RETEST_WINDOW_CANDLES": 12
+      "RETEST_WINDOW_CANDLES": 12,
+      "TRADE_DIRECTION": "both"
     },
     "Cap D: 100 pts (2R target, 5-min)": {
       "SYMBOLS": [
@@ -305,7 +313,8 @@
       "DAILY_LOSS_LIMIT": 0,
       "MAX_STOP_POINTS": 100,
       "ENTRY_MODE": "crossover",
-      "RETEST_WINDOW_CANDLES": 12
+      "RETEST_WINDOW_CANDLES": 12,
+      "TRADE_DIRECTION": "both"
     },
     "Baseline crossover (2R, 5-min)": {
       "SYMBOLS": [
@@ -339,7 +348,8 @@
       "DAILY_LOSS_LIMIT": 0,
       "MAX_STOP_POINTS": 0,
       "ENTRY_MODE": "crossover",
-      "RETEST_WINDOW_CANDLES": 12
+      "RETEST_WINDOW_CANDLES": 12,
+      "TRADE_DIRECTION": "both"
     },
     "Retest 6 Touch (2R, 5-min)": {
       "SYMBOLS": [
@@ -373,7 +383,8 @@
       "DAILY_LOSS_LIMIT": 0,
       "MAX_STOP_POINTS": 0,
       "ENTRY_MODE": "retest_touch",
-      "RETEST_WINDOW_CANDLES": 6
+      "RETEST_WINDOW_CANDLES": 6,
+      "TRADE_DIRECTION": "both"
     },
     "Retest 6 Rejection (2R, 5-min)": {
       "SYMBOLS": [
@@ -407,7 +418,8 @@
       "DAILY_LOSS_LIMIT": 0,
       "MAX_STOP_POINTS": 0,
       "ENTRY_MODE": "retest_rejection",
-      "RETEST_WINDOW_CANDLES": 6
+      "RETEST_WINDOW_CANDLES": 6,
+      "TRADE_DIRECTION": "both"
     },
     "Retest 12 Touch (2R, 5-min)": {
       "SYMBOLS": [
@@ -441,7 +453,8 @@
       "DAILY_LOSS_LIMIT": 0,
       "MAX_STOP_POINTS": 0,
       "ENTRY_MODE": "retest_touch",
-      "RETEST_WINDOW_CANDLES": 12
+      "RETEST_WINDOW_CANDLES": 12,
+      "TRADE_DIRECTION": "both"
     },
     "Retest 12 Rejection (2R, 5-min)": {
       "SYMBOLS": [
@@ -475,7 +488,78 @@
       "DAILY_LOSS_LIMIT": 0,
       "MAX_STOP_POINTS": 0,
       "ENTRY_MODE": "retest_rejection",
-      "RETEST_WINDOW_CANDLES": 12
+      "RETEST_WINDOW_CANDLES": 12,
+      "TRADE_DIRECTION": "both"
+    },
+    "Retest 12 Touch LONGS ONLY (2R, 5-min)": {
+      "SYMBOLS": [
+        "QQQ"
+      ],
+      "TIMEFRAME_MINUTES": 5,
+      "START_DATE": "2021-01-01",
+      "QQQ_TO_MNQ": 41.0,
+      "TIMEZONE": "America/Chicago",
+      "ENTRY_WINDOW_START": "08:30",
+      "ENTRY_WINDOW_END": "14:30",
+      "FORCE_CLOSE_TIME": "14:55",
+      "EMA_FAST": 9,
+      "EMA_MID": 21,
+      "EMA_SLOW": 50,
+      "VWAP_RESET_TIME": "08:30",
+      "SWING_CANDLES": 2,
+      "STOP_BUFFER_POINTS": 1.0,
+      "BREAKEVEN_AT_R": 1.0,
+      "LOCK_AT_R": 2.0,
+      "LOCK_IN_R": 1.0,
+      "TRAIL_BY_R": 1.0,
+      "TRAIL_START_AT_R": 2.0,
+      "TAKE_PROFIT_AT_R": 2,
+      "CONTRACTS": 1,
+      "POINT_VALUE": 2.0,
+      "TICK_SIZE": 0.25,
+      "COMMISSION_PER_SIDE": 0.62,
+      "SLIPPAGE_TICKS": 1,
+      "STARTING_CAPITAL": 10000,
+      "DAILY_LOSS_LIMIT": 0,
+      "MAX_STOP_POINTS": 0,
+      "ENTRY_MODE": "retest_touch",
+      "RETEST_WINDOW_CANDLES": 12,
+      "TRADE_DIRECTION": "long"
+    },
+    "Retest 12 Rejection LONGS ONLY (2R, 5-min)": {
+      "SYMBOLS": [
+        "QQQ"
+      ],
+      "TIMEFRAME_MINUTES": 5,
+      "START_DATE": "2021-01-01",
+      "QQQ_TO_MNQ": 41.0,
+      "TIMEZONE": "America/Chicago",
+      "ENTRY_WINDOW_START": "08:30",
+      "ENTRY_WINDOW_END": "14:30",
+      "FORCE_CLOSE_TIME": "14:55",
+      "EMA_FAST": 9,
+      "EMA_MID": 21,
+      "EMA_SLOW": 50,
+      "VWAP_RESET_TIME": "08:30",
+      "SWING_CANDLES": 2,
+      "STOP_BUFFER_POINTS": 1.0,
+      "BREAKEVEN_AT_R": 1.0,
+      "LOCK_AT_R": 2.0,
+      "LOCK_IN_R": 1.0,
+      "TRAIL_BY_R": 1.0,
+      "TRAIL_START_AT_R": 2.0,
+      "TAKE_PROFIT_AT_R": 2,
+      "CONTRACTS": 1,
+      "POINT_VALUE": 2.0,
+      "TICK_SIZE": 0.25,
+      "COMMISSION_PER_SIDE": 0.62,
+      "SLIPPAGE_TICKS": 1,
+      "STARTING_CAPITAL": 10000,
+      "DAILY_LOSS_LIMIT": 0,
+      "MAX_STOP_POINTS": 0,
+      "ENTRY_MODE": "retest_rejection",
+      "RETEST_WINDOW_CANDLES": 12,
+      "TRADE_DIRECTION": "long"
     }
   },
   "groups": {
@@ -492,13 +576,16 @@
     "Retest 6 Touch (2R, 5-min)": "Entry tests (Dec 11)",
     "Retest 6 Rejection (2R, 5-min)": "Entry tests (Dec 11)",
     "Retest 12 Touch (2R, 5-min)": "Entry tests (Dec 11)",
-    "Retest 12 Rejection (2R, 5-min)": "Entry tests (Dec 11)"
+    "Retest 12 Rejection (2R, 5-min)": "Entry tests (Dec 11)",
+    "Retest 12 Touch LONGS ONLY (2R, 5-min)": "Direction tests (Dec 11)",
+    "Retest 12 Rejection LONGS ONLY (2R, 5-min)": "Direction tests (Dec 11)"
   },
   "groupOrder": [
     "Mentor V1 (original)",
     "Exit tests (Dec 8)",
     "Stop cap tests (Dec 10)",
-    "Entry tests (Dec 11)"
+    "Entry tests (Dec 11)",
+    "Direction tests (Dec 11)"
   ],
   "archived": [],
   "created": {
@@ -515,6 +602,8 @@
     "Retest 6 Touch (2R, 5-min)": "2026-12-11 11:27",
     "Retest 6 Rejection (2R, 5-min)": "2026-12-11",
     "Retest 12 Touch (2R, 5-min)": "2026-12-11",
-    "Retest 12 Rejection (2R, 5-min)": "2026-12-11"
+    "Retest 12 Rejection (2R, 5-min)": "2026-12-11",
+    "Retest 12 Touch LONGS ONLY (2R, 5-min)": "2026-12-11 20:00",
+    "Retest 12 Rejection LONGS ONLY (2R, 5-min)": "2026-12-11 20:00"
   }
 }

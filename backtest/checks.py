@@ -45,6 +45,7 @@ BASE = {
     "TRAIL_BY_R": 1.0, "TRAIL_START_AT_R": 2.0, "TAKE_PROFIT_AT_R": 2, "CONTRACTS": 1, "POINT_VALUE": 2.0,
     "TICK_SIZE": 0.25, "COMMISSION_PER_SIDE": 0.62, "SLIPPAGE_TICKS": 1, "STARTING_CAPITAL": 10000,
     "DAILY_LOSS_LIMIT": 0, "MAX_STOP_POINTS": 0, "ENTRY_MODE": "crossover", "RETEST_WINDOW_CANDLES": 12,
+    "TRADE_DIRECTION": "both",
 }
 
 # Test dates used by every check (the dates of the mentor reports).
@@ -61,6 +62,9 @@ CHECKS = [
      "trades": 2808, "net": -3342.92},
     {"name": "Retest 12 Touch", "changes": {"ENTRY_MODE": "retest_touch", "RETEST_WINDOW_CANDLES": 12},
      "trades": 1574, "net": 3352.74},
+    {"name": "Retest 12 Touch, longs only", "changes": {"ENTRY_MODE": "retest_touch", "RETEST_WINDOW_CANDLES": 12,
+                                                          "TRADE_DIRECTION": "long"},
+     "trades": 886, "net": 925.86},
     {"name": "Retest 6 Rejection", "changes": {"ENTRY_MODE": "retest_rejection", "RETEST_WINDOW_CANDLES": 6},
      "trades": 913, "net": -1836.12},
 ]

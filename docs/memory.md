@@ -16,6 +16,14 @@ Record important decisions here, with the reason, so future sessions don't redo 
 - 2026-12-07: EMA test runs on QQQ 1-minute data scaled to MNQ size (x 41, rounded to 0.25 ticks) because Alpaca has no futures data. Signals are close; dollar results are rough until real MNQ data is used (Databento or an AMP/NinjaTrader export).
 - 2026-12-07: EMA rules are exactly the mentor's written answers (8:30-2:30 entries, 2:55 close, prev close at/below 9 EMA then close above, 9>21>50 + VWAP, swing 2-each-side stop minus 1 pt, BE at 1R, lock 1R at 2R, trail 1R, $0.62/side + 1 tick slippage, no loss limit or max stop yet). Our own choices where the mentor was silent: EMAs run on regular-hours candles only and carry over day to day; VWAP resets at 8:30; a cross from yesterday's last candle does not count; the latest swing can be from an earlier day.
 
+- 2026-12-08: Mentor exit test: a 2R take-profit (no trailing) beat the original exits. Baseline for later tests = crossover + 2R target, 5-min.
+- 2026-12-10: Max stop caps (25/50/75/100 pts) all made results worse in 2025-26. Not used.
+- 2026-12-11: Retest touch = 9 EMA only (mentor confirmed; her later "9 or 21" wording kept for a possible future test). One trade per crossover; exits unchanged.
+- 2026-12-11: Half days = option C (mentor approved): candles after 12:00 PM CT removed, entries stop 11:30, trades close 11:55. List in `backtest/market_days.py`.
+- 2026-12-11: TRADE_DIRECTION setting added (both / long). Longs only hurt 12 Touch, helped 12 Rejection slightly.
+- 2026-12-11: `backtest/checks.py` holds known results (baseline -1,524.50 on 2,875 trades). If a code change makes a check fail, find out why before trusting new results.
+- 2026-12-12: Sol said no to a Databento account for now; real MNQ data test on hold.
+
 ## Things to remember
 - Code settings are meant to be changed in `backtest/settings.py`, never inside the strategy code
 - Avoid overfitting: don't keep tweaking settings until past results look great

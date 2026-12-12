@@ -4,6 +4,16 @@ Newest session at the top. Keep each entry short.
 
 ---
 
+## 2026-12-08 to 2026-12-12
+- **Did:** Many mentor test rounds on EMA Cross (5-min, QQQ x 41 as MNQ): exit tests (2R target only was best), max stop caps (all worse), EMA 9 retest (6/12 candles, touch/rejection), longs only. Big dashboard upgrade: variations and groups, Compare (up to 6), comparison packages, Run several with pick-then-check, mentor report page, automatic checks, History filters, Stop button, data health, overfitting counter.
+- **Found:** On early-close (half) days the data kept going after the close and the backtest traded it. Fixed with option C (trade to the real 12:00 close; entries stop 11:30, close 11:55). All results moved; checks updated.
+- **Key results (option C, 2021 to Nov 2026):** Original crossover -$1,524.50. Retest 12 Touch +$3,352.74 (best, but up only 3 of 6 years; 2025-26 +$233). 12 Touch longs only +$925.86 (worse; its shorts made +$2,422). 12 Rejection longs only +$2,129.58 (smallest drawdown).
+- **Biggest finding:** wins come from trend days and losses from sideways/mixed days, in every year. Good and bad years follow how many trend days the market had. Simple at-entry measures (range so far, time of day) did not predict it.
+- **Left off:** Longs-only code is on the Mac but not pushed yet. Mentor has the Drawdowns and market conditions report. Real MNQ data on hold.
+- **Start next time with:** push the pending commit, then read the mentor's reply about a trend-vs-chop filter.
+
+---
+
 ## 2026-12-07 (night, latest)
 - **Did:** Collapsible Results boxes. Named mentor packages (`mentor-packages/<strategy>/<date> <name>.zip`). History tab: Package button per run (uses that run's saved trades, settings and analysis), packages listed under the run they came from, Delete button (confirm box; Cmd+Enter never deletes). Each new run's trades are saved to `dashboard/run-archive/` (last 50 per strategy).
 
