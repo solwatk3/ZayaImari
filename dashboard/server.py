@@ -129,6 +129,7 @@ CHOICES = {
     "DATA_FEED": ["sip", "iex"],
     "ENTRY_MODE": ["crossover", "retest_touch", "retest_rejection"],
     "TRADE_DIRECTION": ["both", "long"],
+    "REGIME_FILTER": ["off", "ema_slope", "adx", "chop"],
 }
 
 # Settings that can be left empty (saved as None).

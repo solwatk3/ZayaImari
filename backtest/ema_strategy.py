@@ -40,6 +40,7 @@ def add_indicators(table):
       swing_low, swing_high        - the most recent CONFIRMED swing price
       swing_low_time, swing_high_time - when that swing candle happened
       long_signal, short_signal    - True on a candle that gives a signal
+      atr, adx, chop, ema_slope    - trend vs chop filter values (see REGIME_FILTER)
     """
     t = table.copy()
     close = t["close"]
@@ -92,4 +93,68 @@ def add_indicators(table):
 
     t["long_signal"] = crossed_up & trend_up & (close > t["vwap"])
     t["short_signal"] = crossed_down & trend_down & (close < t["vwap"])
+
+    # Trend vs chop filter values (used only when REGIME_FILTER is not "off").
+    # Like the EMAs, they run straight through from day to day.
+    add_filter_values(t)
     return t
+
+
+def add_filter_values(t):
+    """
+    Adds atr, adx, chop and ema_slope columns (Wilder's standard formulas,
+    FILTER_PERIOD candles). Every value uses only this candle and earlier ones.
+      atr       - average candle size, including gaps from the previous close
+      adx       - trend strength, 0 to 100 (direction does not matter)
+      chop      - Choppiness Index, 0 (smooth trend) to 100 (sideways)
+      ema_slope - 50 EMA move over SLOPE_CANDLES candles, divided by atr
+                  (positive = rising, negative = falling)
+    """
+    n = s.FILTER_PERIOD
+    high, low, close = t["high"], t["low"], t["close"]
+    prev_close = close.shift(1)
+
+    # True range: the candle's range, stretched to include a gap from the last close.
+    tr = pd.concat([high - low, (high - prev_close).abs(), (low - prev_close).abs()], axis=1).max(axis=1)
+    # Wilder smoothing is an EMA with alpha = 1 / n.
+    wilder = lambda x: x.ewm(alpha=1 / n, adjust=False).mean()
+    t["atr"] = wilder(tr)
+
+    # ADX: compare the up-moves and down-moves of each candle's high and low.
+    up = high - high.shift(1)
+    down = low.shift(1) - low
+    plus_dm = up.where((up > down) & (up > 0), 0.0)
+    minus_dm = down.where((down > up) & (down > 0), 0.0)
+    plus_di = 100 * wilder(plus_dm) / t["atr"]
+    minus_di = 100 * wilder(minus_dm) / t["atr"]
+    dx = 100 * (plus_di - minus_di).abs() / (plus_di + minus_di).replace(0, np.nan)
+    t["adx"] = wilder(dx.fillna(0))
+
+    # Choppiness Index: total of the last n true ranges compared with the
+    # full high-to-low range of those n candles.
+    span = high.rolling(n).max() - low.rolling(n).min()
+    t["chop"] = 100 * np.log10(tr.rolling(n).sum() / span.replace(0, np.nan)) / np.log10(n)
+
+    # 50 EMA slope in ATRs.
+    t["ema_slope"] = (t["ema_slow"] - t["ema_slow"].shift(s.SLOPE_CANDLES)) / t["atr"]
+
+
+def filter_allows(candle, is_long):
+    """
+    True if the trend vs chop filter lets this trade in. candle = the candle
+    whose close triggers the entry. Missing values (very start of the data)
+    count as "no", so the filter never guesses.
+    """
+    f = s.REGIME_FILTER
+    if f == "off":
+        return True
+    if f == "ema_slope":
+        aligned = (candle.ema_fast > candle.ema_mid > candle.ema_slow if is_long
+                   else candle.ema_fast < candle.ema_mid < candle.ema_slow)
+        slope = candle.ema_slope if is_long else -candle.ema_slope
+        return bool(aligned and slope >= s.EMA_SLOPE_MIN)
+    if f == "adx":
+        return bool(candle.adx >= s.ADX_MIN)
+    if f == "chop":
+        return bool(candle.chop <= s.CHOP_MAX)
+    raise ValueError(f"REGIME_FILTER must be off, ema_slope, adx or chop, not {f!r}")

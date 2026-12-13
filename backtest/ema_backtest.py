@@ -28,7 +28,7 @@ import pandas as pd
 import ema_settings as s
 from test_window import describe as window_text, in_window
 from market_days import close_time
-from ema_strategy import add_indicators, to_mnq_prices
+from ema_strategy import add_indicators, to_mnq_prices, filter_allows
 
 # Always use the "results" folder next to this file.
 RESULTS_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "results")
@@ -322,6 +322,8 @@ def run_backtest(symbol, table):
     setup = None               # a retest setup in progress (retest modes only)
     if s.ENTRY_MODE not in ("crossover", "retest_touch", "retest_rejection"):
         raise ValueError(f"ENTRY_MODE must be crossover, retest_touch or retest_rejection, not {s.ENTRY_MODE!r}")
+    # Name used in the skipped counts when the trend vs chop filter blocks a trade.
+    FILTER_SKIP = f"trend vs chop filter ({s.REGIME_FILTER})"
 
     for i, candle in enumerate(rows):
         day_net = daily.setdefault(candle.day, 0.0)
@@ -373,6 +375,9 @@ def run_backtest(symbol, table):
             if position is None and pending is None and (candle.long_signal or candle.short_signal):
                 if limit_hit:
                     skipped["daily loss limit"] = skipped.get("daily loss limit", 0) + 1
+                elif not filter_allows(candle, bool(candle.long_signal)):
+                    # Trend vs chop filter says choppy: skip (see REGIME_FILTER).
+                    skipped[FILTER_SKIP] = skipped.get(FILTER_SKIP, 0) + 1
                 else:
                     pending, pending_long, pending_cross = candle, bool(candle.long_signal), candle.timestamp
         elif position is None and pending is None:
@@ -381,6 +386,10 @@ def run_backtest(symbol, table):
             if entry is not None:
                 if limit_hit:
                     skipped["daily loss limit"] = skipped.get("daily loss limit", 0) + 1
+                elif not filter_allows(candle, entry[0]):
+                    # Trend vs chop filter says choppy: skip. The setup is used up
+                    # (one trade per crossover), so it is not replaced.
+                    skipped[FILTER_SKIP] = skipped.get(FILTER_SKIP, 0) + 1
                 else:
                     pending, (pending_long, pending_cross) = candle, entry
 
@@ -443,7 +452,8 @@ def main():
     print("Running EMA crossing backtest (1-minute candles)...")
     print(f"Trades taken from {window_text()}")
     print(f"Entry mode: {s.ENTRY_MODE}" + (f" (retest window {s.RETEST_WINDOW_CANDLES} candles)" if s.ENTRY_MODE != "crossover" else "")
-          + ("  |  LONGS ONLY" if s.TRADE_DIRECTION == "long" else ""))
+          + ("  |  LONGS ONLY" if s.TRADE_DIRECTION == "long" else "")
+          + (f"  |  FILTER: {s.REGIME_FILTER}" if s.REGIME_FILTER != "off" else ""))
     if s.QQQ_TO_MNQ:
         print(f"Note: QQQ prices x {s.QQQ_TO_MNQ} stand in for MNQ until real MNQ data is added.")
 

@@ -142,3 +142,39 @@ DAILY_LOSS_LIMIT = 0
 # Skip any trade whose starting stop is more than this many MNQ points
 # away. 0 = off.
 MAX_STOP_POINTS = 0
+
+# ---------------------------------------------------------------
+# TREND VS CHOP FILTER (mentor approved the definitions Dec 13, 2026)
+# ---------------------------------------------------------------
+
+# Skips a trade when the market looks choppy at the moment of entry.
+# Measured on the close of the candle that triggers the entry (no look-ahead).
+# Entries, stops, targets and costs do not change. A skipped setup is not
+# replaced. Choices: off = no filter (the normal strategy), ema_slope = the
+# 50 EMA must be sloping firmly in the trade direction, adx = ADX must show a
+# strong trend, chop = the Choppiness Index must not show sideways chop.
+REGIME_FILTER = "off"
+
+# How many candles the trend indicators look back (ATR, ADX and the
+# Choppiness Index). 14 is the standard textbook value.
+FILTER_PERIOD = 14
+
+# EMA slope filter: the 50 EMA move over this many candles (12 = 1 hour on
+# 5-minute candles), divided by ATR (the average candle size) so it means the
+# same thing at any price level.
+SLOPE_CANDLES = 12
+
+# EMA slope filter: the smallest slope (in ATRs, in the trade direction) that
+# still counts as a firm trend. LOCKED: the median slope of all entry-window
+# candles in 2021-2024 (market data only, never trade results). Do not tune.
+# Worked out Dec 13, 2026: median 0.833 over 73,101 candles, rounded to 0.83.
+EMA_SLOPE_MIN = 0.83
+
+# ADX filter: take the trade only if ADX is at or above this. 25 is the
+# standard textbook "trending" level. LOCKED for the Dec 13 tests.
+ADX_MIN = 25
+
+# Choppiness filter: skip the trade if the Choppiness Index is above this.
+# It scores 0 (smooth trend) to 100 (sideways). 61.8 is the standard
+# "choppy" level. LOCKED for the Dec 13 tests.
+CHOP_MAX = 61.8

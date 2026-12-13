@@ -23,6 +23,8 @@ Record important decisions here, with the reason, so future sessions don't redo 
 - 2026-12-11: TRADE_DIRECTION setting added (both / long). Longs only hurt 12 Touch, helped 12 Rejection slightly.
 - 2026-12-11: `backtest/checks.py` holds known results (baseline -1,524.50 on 2,875 trades). If a code change makes a check fail, find out why before trusting new results.
 - 2026-12-12: Sol said no to a Databento account for now; real MNQ data test on hold.
+- 2026-12-13: Trend vs chop filter (REGIME_FILTER) values are LOCKED: ADX 25, CHOP 61.8, EMA_SLOPE_MIN 0.83 (median rule), 14-candle periods, 12-candle slope. Do not tune them; a new value means a new pre-registered test.
+- 2026-12-13: Filter results: EMA slope passed on both 12 Touch and 12 Rejection; ADX and Choppiness did not find chop. The filter runs inside the backtest because skipping a trade lets the bot take later setups (removed + new trades both counted).
 
 ## Things to remember
 - Code settings are meant to be changed in `backtest/settings.py`, never inside the strategy code

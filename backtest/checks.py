@@ -46,6 +46,9 @@ BASE = {
     "TICK_SIZE": 0.25, "COMMISSION_PER_SIDE": 0.62, "SLIPPAGE_TICKS": 1, "STARTING_CAPITAL": 10000,
     "DAILY_LOSS_LIMIT": 0, "MAX_STOP_POINTS": 0, "ENTRY_MODE": "crossover", "RETEST_WINDOW_CANDLES": 12,
     "TRADE_DIRECTION": "both",
+    # Trend vs chop filter (added Dec 13, 2026): off for every check unless a check turns it on.
+    "REGIME_FILTER": "off", "FILTER_PERIOD": 14, "SLOPE_CANDLES": 12, "EMA_SLOPE_MIN": 0.83,
+    "ADX_MIN": 25, "CHOP_MAX": 61.8,
 }
 
 # Test dates used by every check (the dates of the mentor reports).
@@ -67,6 +70,12 @@ CHECKS = [
      "trades": 886, "net": 925.86},
     {"name": "Retest 6 Rejection", "changes": {"ENTRY_MODE": "retest_rejection", "RETEST_WINDOW_CANDLES": 6},
      "trades": 913, "net": -1836.12},
+    # Added Dec 13, 2026 with the trend vs chop filter tests.
+    {"name": "Retest 12 Rejection", "changes": {"ENTRY_MODE": "retest_rejection", "RETEST_WINDOW_CANDLES": 12},
+     "trades": 1202, "net": 2032.52},
+    {"name": "Retest 12 Touch, EMA slope filter", "changes": {"ENTRY_MODE": "retest_touch", "RETEST_WINDOW_CANDLES": 12,
+                                                                "REGIME_FILTER": "ema_slope"},
+     "trades": 1125, "net": 5922.00},
 ]
 
 

@@ -4,6 +4,15 @@ Newest session at the top. Keep each entry short.
 
 ---
 
+## 2026-12-12 to 2026-12-13
+- **Did:** Proposed exact trend vs chop filter definitions (PDF + message); mentor approved EMA slope, ADX and Choppiness. Built REGIME_FILTER into the EMA backtest (filter checked on the entry-trigger candle; a skipped setup is not replaced). Locked EMA_SLOPE_MIN = 0.83 (median of 73,101 entry-window candles in 2021-2024, market data only). Added dashboard dropdown, help text and a Chop filter tests (Dec 13) group; old variations now record "filter off".
+- **Key results (2021 to Nov 2026):** 12 Touch: base +$3,352.74 / EMA slope +$5,922.00 / ADX +$507.48 / Choppiness +$2,088.74. 12 Rejection: base +$2,032.52 / EMA slope +$8,055.50 / ADX +$2,577.34 / Choppiness +$3,930.02. Only EMA slope passed the pass rule on both; luck test 6.4% (12 Touch, borderline) and 0.2% (12 Rejection).
+- **Checked:** filter off = old results exactly; 8 of 8 checks pass; ADX/CHOP/ATR re-calculated step by step; every report number re-calculated separately (0 differences).
+- **Report:** `mentor-packages/EMA Cross/2026-12-13 Trend vs chop filter results/`
+- **Start next time with:** push the commit, then read the mentor's decision on EMA slope and her top-down framework.
+
+---
+
 ## 2026-12-08 to 2026-12-12
 - **Did:** Many mentor test rounds on EMA Cross (5-min, QQQ x 41 as MNQ): exit tests (2R target only was best), max stop caps (all worse), EMA 9 retest (6/12 candles, touch/rejection), longs only. Big dashboard upgrade: variations and groups, Compare (up to 6), comparison packages, Run several with pick-then-check, mentor report page, automatic checks, History filters, Stop button, data health, overfitting counter.
 - **Found:** On early-close (half) days the data kept going after the close and the backtest traded it. Fixed with option C (trade to the real 12:00 close; entries stop 11:30, close 11:55). All results moved; checks updated.

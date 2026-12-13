@@ -1,6 +1,6 @@
 # ZayaImari - Progress
 
-_Last updated: 2026-12-12_
+_Last updated: 2026-12-13_
 
 ## ✅ Done
 - [x] Strategy rules coded (`backtest/strategy.py`): trend, break of structure, zone tap, conservative entry
@@ -27,13 +27,19 @@ _Last updated: 2026-12-12_
 - [x] Half days fixed: after-hours candles removed, trades only until the real close (option C, mentor approved) (`backtest/market_days.py`) (2026-12-11)
 - [x] Longs-only setting (TRADE_DIRECTION) + Direction tests variations (2026-12-11)
 - [x] Mentor reports: half-day correction, Retest 12 longs vs shorts + data checks, Drawdowns and market conditions (2026-12-11)
+- [x] Longs-only work committed and pushed (2026-12-12)
+- [x] Trend vs chop filter proposal sent; mentor approved EMA slope, ADX and Choppiness definitions (2026-12-12 to 12-13)
+- [x] REGIME_FILTER setting built into the EMA backtest (off / ema_slope / adx / chop), dashboard dropdown + help text, Chop filter tests (Dec 13) variation group, 2 new automatic checks (8 of 8 pass) (2026-12-13)
+- [x] Filter results report: only EMA slope passed on both strategies (12 Touch +$5,922.00, 12 Rejection +$8,055.50); ADX failed both; Choppiness passed 12 Rejection only (no better than random) (2026-12-13)
 
 ## 🔄 In Progress
-- [ ] Commit and push the longs-only work (git commands in the last chat; CLAUDE.md left out)
-- [ ] Waiting on the mentor's answer to the Drawdowns and market conditions report
+- [ ] Commit and push the trend vs chop filter work (CLAUDE.md left out)
+- [ ] Waiting on the mentor's decision: keep EMA slope (no tuning) and confirm it next?
+- [ ] Mentor is writing a measurable top-down framework (candlesticks, market structure, price action)
 
 ## ⏭️ Next
-- [ ] If the mentor agrees: test ONE trend-vs-chop filter the bot can measure before entry, fixed in advance, with pick-then-check (pick 2021-2024, check 2025-2026)
+- [ ] If the mentor agrees: confirm EMA slope on real MNQ data or paper trading, settings unchanged
+- [ ] Turn the mentor's top-down framework into rules and test it the same way (one filter at a time, pass rule set first)
 - [ ] Real MNQ data test of 12 Touch: on hold (Sol said no to Databento for now; other options: FirstRate Data, AMP Rithmic history)
 - [ ] #11 from the improvement list: split `dashboard/server.py` and `index.html` into smaller files (big restructure, re-run all checks after)
 - [ ] Update `backtest/market_days.py` with each year's early-close days
