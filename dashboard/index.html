@@ -250,6 +250,11 @@
   .set-row .name { font-weight: 600; }
   .set-row .code { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--muted); margin-top: 2px; }
   .set-row .help { color: #444; font-size: 13px; line-height: 1.5; }
+  /* Description toggle: each setting's help text stays hidden until opened. */
+  details.help > summary { list-style: none; cursor: pointer; color: #8A6D0B; font-weight: 600; font-size: 13px; display: inline-block; }
+  details.help > summary::-webkit-details-marker { display: none; }
+  details.help > summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  details.help[open] > summary { margin-bottom: 4px; }
   .set-row input, .set-row select { width: 100%; }
   .set-row input[type=checkbox] { width: auto; width: 18px; height: 18px; }
   .toggle { display: flex; gap: 8px; align-items: center; }
@@ -1415,7 +1420,19 @@
       (pinned ? 'Unpin ' : 'Pin ') + esc(niceName(s.name)) + '">' + (pinned ? '&#9733;' : '&#9734;') + '</button>' + esc(niceName(s.name)) + '</div>' +
       '<div class="code">' + esc(s.name) + '</div>' +
       (showSection ? '<div class="code">in ' + esc(sectionTitle(s.section).main) + '</div>' : '') +
-      '</div><div class="help">' + esc(s.help) + '</div><div>' + settingInput(s) + '</div></div>';
+      '</div>' + helpBlock(s, showSection) + '<div>' + settingInput(s) + '</div></div>';
+  }
+
+  // Descriptions you opened, so they stay open when the list redraws (it redraws on every edit).
+  var openHelp = {};
+
+  // A setting's description behind a "Description" toggle. Closed by default; open in search
+  // results so you can see why a setting matched. Empty div if the setting has no description.
+  function helpBlock(s, showSection) {
+    if (!s.help) return '<div></div>';
+    var open = showSection || openHelp[s.name];
+    return '<details class="help"' + (open ? ' open' : '') + ' ontoggle="openHelp[\'' + s.name + '\'] = this.open">' +
+      '<summary>Description &#9662;</summary>' + esc(s.help) + '</details>';
   }
 
   function drawSettings() {
