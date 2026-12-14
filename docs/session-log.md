@@ -4,6 +4,25 @@ Newest session at the top. Keep each entry short.
 
 ---
 
+## 2026-12-15
+- **Did:** Mentor approved the midday tests (1A skip 10-12, 1B slope 1.25 at 10-12, 1C with the day at 10-12) and drawdown pauses A/B. Built MIDDAY_RULE into the bot (checked on the entry-trigger candle, window by fill time). Pauses replayed on the 12 Rejection + EMA slope trades (exact, no code change).
+- **Midday (vs +$8,055.50 / max DD $2,610):** 1A +$8,274.04 / $1,742 (2021 -$446, 2023 +$754, luck 1.8%); 1B +$7,952.54 / $2,196; 1C +$8,860.08 / $2,510 (only 22 trades changed). All pass; 1A gives up 127 winners to avoid 263 losers (dollars about even), 2022 fell $1,484.
+- **Pauses:** 1 contract passes at 15% A, 10% B, 15% B (10% B: max DD $1,811, never below $9,398, 2021 -$602). Step-up fails every version. All passes come from the same late-2021 stretch.
+- **Checks:** midday off = known result; 10 of 10 checks pass; every report number re-calculated separately (0 differences).
+- **Report:** `mentor-packages/EMA Cross/2026-12-15 Midday filter and drawdown pauses/` (leftover pause-path files moved to its `_to_delete/` folder; Sol can delete it).
+- **Start next time with:** the mentor's answer on 1A and the pause, then build the scaling-in test.
+
+---
+
+## 2026-12-14
+- **Did:** Mentor picked 12 Rejection + EMA slope as the focus ($10,000 benchmark, rules unchanged). Built the report "12 Rejection weaknesses and position sizing" (analysis only, no code changes).
+- **Weaknesses:** missed winners look the same as avoided losers at entry (median slope 0.54 vs 0.54); near-miss slopes (0.6-0.83) lose money. 2021 lost on shorts (-$2,471) in a rising market, with the fewest 2R hits (10%). Sideways-day trades that got through had strong slopes (median 1.22) but only 21% reached +1R; 10:00-12:00 kept trades netted -$513.
+- **Sizing ($10,000 start):** 2 and 3 contracts hit the 30% shutoff in 2021 (need about $15,000 / $22,500). Step-up +$13,893 but max drop $6,133. Risk 1% +$8,499 with the smallest drawdown ($2,394). Risk 2% gets riskier as the account grows. AMP MNQ day margin $100 per contract, never the limit.
+- **Report:** `mentor-packages/EMA Cross/2026-12-14 12 Rejection weaknesses and position sizing/`
+- **Start next time with:** the mentor's answers on sizing, a peak-based drawdown limit, and which step 3 idea to test first.
+
+---
+
 ## 2026-12-12 to 2026-12-13
 - **Did:** Proposed exact trend vs chop filter definitions (PDF + message); mentor approved EMA slope, ADX and Choppiness. Built REGIME_FILTER into the EMA backtest (filter checked on the entry-trigger candle; a skipped setup is not replaced). Locked EMA_SLOPE_MIN = 0.83 (median of 73,101 entry-window candles in 2021-2024, market data only). Added dashboard dropdown, help text and a Chop filter tests (Dec 13) group; old variations now record "filter off".
 - **Key results (2021 to Nov 2026):** 12 Touch: base +$3,352.74 / EMA slope +$5,922.00 / ADX +$507.48 / Choppiness +$2,088.74. 12 Rejection: base +$2,032.52 / EMA slope +$8,055.50 / ADX +$2,577.34 / Choppiness +$3,930.02. Only EMA slope passed the pass rule on both; luck test 6.4% (12 Touch, borderline) and 0.2% (12 Rejection).

@@ -1,6 +1,6 @@
 # ZayaImari - Progress
 
-_Last updated: 2026-12-13_
+_Last updated: 2026-12-15_
 
 ## ✅ Done
 - [x] Strategy rules coded (`backtest/strategy.py`): trend, break of structure, zone tap, conservative entry
@@ -31,14 +31,21 @@ _Last updated: 2026-12-13_
 - [x] Trend vs chop filter proposal sent; mentor approved EMA slope, ADX and Choppiness definitions (2026-12-12 to 12-13)
 - [x] REGIME_FILTER setting built into the EMA backtest (off / ema_slope / adx / chop), dashboard dropdown + help text, Chop filter tests (Dec 13) variation group, 2 new automatic checks (8 of 8 pass) (2026-12-13)
 - [x] Filter results report: only EMA slope passed on both strategies (12 Touch +$5,922.00, 12 Rejection +$8,055.50); ADX failed both; Choppiness passed 12 Rejection only (no better than random) (2026-12-13)
+- [x] Filter work and Settings Description toggle committed and pushed (2026-12-13)
+- [x] Mentor chose 12 Rejection + EMA slope as the focus; report on its weaknesses (missed winners, 2021, sideways trades) and position sizing (1/2/3 contracts, step-up, risk 1%/2%, minimum balances vs the 30% shutoff) (2026-12-14)
+- [x] MIDDAY_RULE setting built into the EMA backtest (off / skip / stricter_slope / with_day), dashboard dropdown + help text, Midday tests (Dec 15) group, 2 new automatic checks (10 of 10 pass) (2026-12-15)
+- [x] Report: midday filter (1A/1B/1C all pass; 1A skip 10-12 strongest: max DD $2,610 -> $1,742) and drawdown pauses A/B at 10/15/20% (1 contract: 15% A, 10% B, 15% B pass; step-up fails all) (2026-12-15)
 
 ## 🔄 In Progress
-- [ ] Commit and push the trend vs chop filter work (CLAUDE.md left out)
-- [ ] Waiting on the mentor's decision: keep EMA slope (no tuning) and confirm it next?
+- [ ] Commit and push the midday work and doc updates (CLAUDE.md left out)
+- [ ] Waiting on the mentor: carry 1A forward? keep a 10% pause with version B as a safety net?
+- [ ] Scaling-in test (approved Dec 14): contract 2 added at +1R; stops A (contract 1 entry) and B (+0.5R); exits A (both at 2R), B9, B21; compare with 1 contract and step-up
 - [ ] Mentor is writing a measurable top-down framework (candlesticks, market structure, price action)
 
 ## ⏭️ Next
-- [ ] If the mentor agrees: confirm EMA slope on real MNQ data or paper trading, settings unchanged
+- [ ] Later step 3 ideas (need approval first): shorts only with a higher-timeframe downtrend (with her top-down rules), early exit for stalled trades
+- [ ] Real MNQ data validation of the changes that pass (mentor wants it once improvements are found)
+- [ ] If a sizing approach is chosen: build it into the bot as a setting (with a contract cap and any peak-based limit)
 - [ ] Turn the mentor's top-down framework into rules and test it the same way (one filter at a time, pass rule set first)
 - [ ] Real MNQ data test of 12 Touch: on hold (Sol said no to Databento for now; other options: FirstRate Data, AMP Rithmic history)
 - [ ] #11 from the improvement list: split `dashboard/server.py` and `index.html` into smaller files (big restructure, re-run all checks after)

@@ -25,6 +25,11 @@ Record important decisions here, with the reason, so future sessions don't redo 
 - 2026-12-12: Sol said no to a Databento account for now; real MNQ data test on hold.
 - 2026-12-13: Trend vs chop filter (REGIME_FILTER) values are LOCKED: ADX 25, CHOP 61.8, EMA_SLOPE_MIN 0.83 (median rule), 14-candle periods, 12-candle slope. Do not tune them; a new value means a new pre-registered test.
 - 2026-12-13: Filter results: EMA slope passed on both 12 Touch and 12 Rejection; ADX and Choppiness did not find chop. The filter runs inside the backtest because skipping a trade lets the bot take later setups (removed + new trades both counted).
+- 2026-12-14: Mentor's focus is 12 Rejection + EMA slope. $10,000 stays the testing benchmark (her real starting capital is not decided).
+- 2026-12-14: The 30% shutoff is measured from the STARTING balance (backtest.py), so it does not protect profits. Fixed 2+ contracts need $15,000+ to start. Sizing results scale exactly with contracts (costs are per contract).
+- 2026-12-14: Sol set real MNQ data aside until the strategy is as profitable and consistent as we can make it.
+- 2026-12-15: MIDDAY_SLOPE_MIN 1.25 and the 10:00-12:00 window are LOCKED as approved. The midday weakness was found on these same years, so MNQ validation is the honest check.
+- 2026-12-15: Mentor priorities: consistency and capital protection first (weak 2021 and 2023), 1 contract as the main baseline, more profit from better decisions, not more risk. $5,000/month pre-tax is a later milestone.
 
 ## Things to remember
 - Code settings are meant to be changed in `backtest/settings.py`, never inside the strategy code

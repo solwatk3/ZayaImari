@@ -49,6 +49,8 @@ BASE = {
     # Trend vs chop filter (added Dec 13, 2026): off for every check unless a check turns it on.
     "REGIME_FILTER": "off", "FILTER_PERIOD": 14, "SLOPE_CANDLES": 12, "EMA_SLOPE_MIN": 0.83,
     "ADX_MIN": 25, "CHOP_MAX": 61.8,
+    # Midday rule (added Dec 15, 2026): off for every check unless a check turns it on.
+    "MIDDAY_RULE": "off", "MIDDAY_START": "10:00", "MIDDAY_END": "12:00", "MIDDAY_SLOPE_MIN": 1.25,
 }
 
 # Test dates used by every check (the dates of the mentor reports).
@@ -76,6 +78,13 @@ CHECKS = [
     {"name": "Retest 12 Touch, EMA slope filter", "changes": {"ENTRY_MODE": "retest_touch", "RETEST_WINDOW_CANDLES": 12,
                                                                 "REGIME_FILTER": "ema_slope"},
      "trades": 1125, "net": 5922.00},
+    # Added Dec 15, 2026 with the midday tests (12 Rejection + EMA slope is the mentor's focus).
+    {"name": "Retest 12 Rejection, EMA slope filter", "changes": {"ENTRY_MODE": "retest_rejection", "RETEST_WINDOW_CANDLES": 12,
+                                                                    "REGIME_FILTER": "ema_slope"},
+     "trades": 850, "net": 8055.50},
+    {"name": "12 Rejection + EMA slope, midday skip", "changes": {"ENTRY_MODE": "retest_rejection", "RETEST_WINDOW_CANDLES": 12,
+                                                                   "REGIME_FILTER": "ema_slope", "MIDDAY_RULE": "skip"},
+     "trades": 579, "net": 8274.04},
 ]
 
 

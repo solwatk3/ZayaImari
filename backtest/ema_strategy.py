@@ -139,6 +139,29 @@ def add_filter_values(t):
     t["ema_slope"] = (t["ema_slow"] - t["ema_slow"].shift(s.SLOPE_CANDLES)) / t["atr"]
 
 
+def midday_allows(candle, is_long):
+    """
+    True if the midday rule lets this trade in. candle = the candle whose
+    close triggers the entry; the entry fills at the next candle's open, so
+    that open time decides whether the entry is in the midday window.
+    Needs the day_open column (the day's first open), added in ema_backtest.
+    """
+    rule = s.MIDDAY_RULE
+    if rule == "off":
+        return True
+    fill = (candle.timestamp + pd.Timedelta(minutes=s.TIMEFRAME_MINUTES)).strftime("%H:%M")
+    if not (s.MIDDAY_START <= fill < s.MIDDAY_END):
+        return True                               # outside the window: no change
+    if rule == "skip":
+        return False
+    if rule == "stricter_slope":
+        slope = candle.ema_slope if is_long else -candle.ema_slope
+        return bool(slope >= s.MIDDAY_SLOPE_MIN)
+    if rule == "with_day":
+        return bool(candle.close > candle.day_open if is_long else candle.close < candle.day_open)
+    raise ValueError(f"MIDDAY_RULE must be off, skip, stricter_slope or with_day, not {rule!r}")
+
+
 def filter_allows(candle, is_long):
     """
     True if the trend vs chop filter lets this trade in. candle = the candle

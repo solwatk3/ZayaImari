@@ -178,3 +178,25 @@ ADX_MIN = 25
 # It scores 0 (smooth trend) to 100 (sideways). 61.8 is the standard
 # "choppy" level. LOCKED for the Dec 13 tests.
 CHOP_MAX = 61.8
+
+# ---------------------------------------------------------------
+# MIDDAY RULE (mentor approved Dec 14, 2026)
+# ---------------------------------------------------------------
+
+# Extra rule for entries that would fill between MIDDAY_START and MIDDAY_END.
+# Checked on the close of the candle that triggers the entry; the window uses
+# the entry's fill time (the next candle's open). Other times are unchanged.
+# Choices: off = no midday rule (the normal strategy), skip = no new entries
+# in the window, stricter_slope = the 50 EMA slope must be at least
+# MIDDAY_SLOPE_MIN in the window, with_day = longs only if price is above the
+# day's 8:30 open and shorts only if below it, in the window.
+MIDDAY_RULE = "off"
+
+# The midday window, Central Time. The end time itself is outside the window
+# (10:00 to 12:00 = entries filling from 10:00 through 11:55).
+MIDDAY_START = "10:00"
+MIDDAY_END = "12:00"
+
+# stricter_slope only: the smallest 50 EMA slope (in ATRs, in the trade
+# direction) allowed in the window. LOCKED at 1.25 for the Dec 15 tests.
+MIDDAY_SLOPE_MIN = 1.25

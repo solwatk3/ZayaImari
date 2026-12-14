@@ -28,7 +28,7 @@ import pandas as pd
 import ema_settings as s
 from test_window import describe as window_text, in_window
 from market_days import close_time
-from ema_strategy import add_indicators, to_mnq_prices, filter_allows
+from ema_strategy import add_indicators, to_mnq_prices, filter_allows, midday_allows
 
 # Always use the "results" folder next to this file.
 RESULTS_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "results")
@@ -310,6 +310,8 @@ def run_backtest(symbol, table):
     label = TRADE_LABEL.get(symbol, symbol)
     t = add_indicators(to_mnq_prices(table))
     t["day"] = t["timestamp"].dt.strftime("%Y-%m-%d")
+    # The first open of each day (8:30 candle), used by the midday with_day rule.
+    t["day_open"] = t.groupby("day")["open"].transform("first")
     t["clock"] = t["timestamp"].dt.strftime("%H:%M")
     rows = list(t.itertuples(index=False))
 
@@ -324,6 +326,8 @@ def run_backtest(symbol, table):
         raise ValueError(f"ENTRY_MODE must be crossover, retest_touch or retest_rejection, not {s.ENTRY_MODE!r}")
     # Name used in the skipped counts when the trend vs chop filter blocks a trade.
     FILTER_SKIP = f"trend vs chop filter ({s.REGIME_FILTER})"
+    # Name used in the skipped counts when the midday rule blocks a trade.
+    MIDDAY_SKIP = f"midday rule ({s.MIDDAY_RULE})"
 
     for i, candle in enumerate(rows):
         day_net = daily.setdefault(candle.day, 0.0)
@@ -378,6 +382,9 @@ def run_backtest(symbol, table):
                 elif not filter_allows(candle, bool(candle.long_signal)):
                     # Trend vs chop filter says choppy: skip (see REGIME_FILTER).
                     skipped[FILTER_SKIP] = skipped.get(FILTER_SKIP, 0) + 1
+                elif not midday_allows(candle, bool(candle.long_signal)):
+                    # Midday rule says no (see MIDDAY_RULE).
+                    skipped[MIDDAY_SKIP] = skipped.get(MIDDAY_SKIP, 0) + 1
                 else:
                     pending, pending_long, pending_cross = candle, bool(candle.long_signal), candle.timestamp
         elif position is None and pending is None:
@@ -390,6 +397,9 @@ def run_backtest(symbol, table):
                     # Trend vs chop filter says choppy: skip. The setup is used up
                     # (one trade per crossover), so it is not replaced.
                     skipped[FILTER_SKIP] = skipped.get(FILTER_SKIP, 0) + 1
+                elif not midday_allows(candle, entry[0]):
+                    # Midday rule says no. Like the filter, the setup is used up.
+                    skipped[MIDDAY_SKIP] = skipped.get(MIDDAY_SKIP, 0) + 1
                 else:
                     pending, (pending_long, pending_cross) = candle, entry
 
@@ -453,7 +463,8 @@ def main():
     print(f"Trades taken from {window_text()}")
     print(f"Entry mode: {s.ENTRY_MODE}" + (f" (retest window {s.RETEST_WINDOW_CANDLES} candles)" if s.ENTRY_MODE != "crossover" else "")
           + ("  |  LONGS ONLY" if s.TRADE_DIRECTION == "long" else "")
-          + (f"  |  FILTER: {s.REGIME_FILTER}" if s.REGIME_FILTER != "off" else ""))
+          + (f"  |  FILTER: {s.REGIME_FILTER}" if s.REGIME_FILTER != "off" else "")
+          + (f"  |  MIDDAY: {s.MIDDAY_RULE}" if s.MIDDAY_RULE != "off" else ""))
     if s.QQQ_TO_MNQ:
         print(f"Note: QQQ prices x {s.QQQ_TO_MNQ} stand in for MNQ until real MNQ data is added.")
 

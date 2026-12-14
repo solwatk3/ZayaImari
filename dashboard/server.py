@@ -130,6 +130,7 @@ CHOICES = {
     "ENTRY_MODE": ["crossover", "retest_touch", "retest_rejection"],
     "TRADE_DIRECTION": ["both", "long"],
     "REGIME_FILTER": ["off", "ema_slope", "adx", "chop"],
+    "MIDDAY_RULE": ["off", "skip", "stricter_slope", "with_day"],
 }
 
 # Settings that can be left empty (saved as None).
