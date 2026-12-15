@@ -131,6 +131,8 @@ CHOICES = {
     "TRADE_DIRECTION": ["both", "long"],
     "REGIME_FILTER": ["off", "ema_slope", "adx", "chop"],
     "MIDDAY_RULE": ["off", "skip", "stricter_slope", "with_day"],
+    "SCALE_IN_STOP": ["off", "entry", "halfway"],
+    "SCALE_IN_EXIT": ["both_2r", "trail_9", "trail_21"],
 }
 
 # Settings that can be left empty (saved as None).

@@ -30,6 +30,8 @@ Record important decisions here, with the reason, so future sessions don't redo 
 - 2026-12-14: Sol set real MNQ data aside until the strategy is as profitable and consistent as we can make it.
 - 2026-12-15: MIDDAY_SLOPE_MIN 1.25 and the 10:00-12:00 window are LOCKED as approved. The midday weakness was found on these same years, so MNQ validation is the honest check.
 - 2026-12-15: Mentor priorities: consistency and capital protection first (weak 2021 and 2023), 1 contract as the main baseline, more profit from better decisions, not more risk. $5,000/month pre-tax is a later milestone.
+- 2026-12-15: Scaling in (contract 2 at +1R) tested and set aside pending mentor: it lost money in every version. Settings stay in the bot, off.
+- 2026-12-15: 2016-2020 QQQ data is the only untested history we have. Use it ONCE, with pass criteria agreed in advance, and do not tune anything on it afterward.
 
 ## Things to remember
 - Code settings are meant to be changed in `backtest/settings.py`, never inside the strategy code

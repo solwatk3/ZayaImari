@@ -1,6 +1,6 @@
 # ZayaImari - Progress
 
-_Last updated: 2026-12-15_
+_Last updated: 2026-12-15 (late)_
 
 ## ✅ Done
 - [x] Strategy rules coded (`backtest/strategy.py`): trend, break of structure, zone tap, conservative entry
@@ -37,9 +37,13 @@ _Last updated: 2026-12-15_
 - [x] Report: midday filter (1A/1B/1C all pass; 1A skip 10-12 strongest: max DD $2,610 -> $1,742) and drawdown pauses A/B at 10/15/20% (1 contract: 15% A, 10% B, 15% B pass; step-up fails all) (2026-12-15)
 
 ## 🔄 In Progress
-- [ ] Commit and push the midday work and doc updates (CLAUDE.md left out)
-- [ ] Waiting on the mentor: carry 1A forward? keep a 10% pause with version B as a safety net?
-- [ ] Scaling-in test (approved Dec 14): contract 2 added at +1R; stops A (contract 1 entry) and B (+0.5R); exits A (both at 2R), B9, B21; compare with 1 contract and step-up
+- [x] Midday work committed and pushed (2026-12-15)
+- [x] Scaling in built into the bot (SCALE_IN_STOP / SCALE_IN_EXIT, off by default) and tested: all 6 versions made less than 1 contract and none passed (report 2026-12-15 Scaling into winners)
+- [x] QQQ 5-min data for 2016-2020 downloaded; early closes 2016-2020 added to market_days.py (checked against the candles) (2026-12-15)
+- [ ] Commit and push the scaling-in work and doc updates (CLAUDE.md left out)
+- [ ] Waiting on the mentor: approve the drawdown ladder definition (5/10/15% steps down, restore 2.5 points inside each level, 20% suspend = paper until 3 winners + paper profit)
+- [ ] Step-up + 1A analysis done (+$14,963, max DD $3,976, 16.4%, ratio 3.76); report waits for the ladder runs (step-up + ladder, step-up + ladder + 1A)
+- [ ] Agree validation pass criteria BEFORE running 2016-2020 (untested years)
 - [ ] Mentor is writing a measurable top-down framework (candlesticks, market structure, price action)
 
 ## ⏭️ Next

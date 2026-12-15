@@ -18,8 +18,14 @@ of time (usually the day before Independence Day, the day after
 Thanksgiving, and Christmas Eve). Search "NYSE holidays and early closes".
 """
 
-# Every early close from the start of the data (2021) through 2026.
+# Every early close from 2016 through 2026. 2016-2020 added Dec 15, 2026 for the
+# older QQQ data (NYSE calendars; 2018 dates also checked against the candles).
 EARLY_CLOSES = {
+    "2016-11-25",
+    "2017-07-03", "2017-11-24",
+    "2018-07-03", "2018-11-23", "2018-12-24",
+    "2019-07-03", "2019-11-29", "2019-12-24",
+    "2020-11-27", "2020-12-24",
     "2021-11-26",
     "2022-11-25",
     "2023-07-03", "2023-11-24",

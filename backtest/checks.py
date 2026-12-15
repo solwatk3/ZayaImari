@@ -51,6 +51,8 @@ BASE = {
     "ADX_MIN": 25, "CHOP_MAX": 61.8,
     # Midday rule (added Dec 15, 2026): off for every check unless a check turns it on.
     "MIDDAY_RULE": "off", "MIDDAY_START": "10:00", "MIDDAY_END": "12:00", "MIDDAY_SLOPE_MIN": 1.25,
+    # Scaling in (added Dec 15, 2026): off for every check unless a check turns it on.
+    "SCALE_IN_STOP": "off", "SCALE_IN_EXIT": "both_2r", "SCALE_IN_AT_R": 1.0, "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0,
 }
 
 # Test dates used by every check (the dates of the mentor reports).
@@ -85,6 +87,11 @@ CHECKS = [
     {"name": "12 Rejection + EMA slope, midday skip", "changes": {"ENTRY_MODE": "retest_rejection", "RETEST_WINDOW_CANDLES": 12,
                                                                    "REGIME_FILTER": "ema_slope", "MIDDAY_RULE": "skip"},
      "trades": 579, "net": 8274.04},
+    # Added Dec 15, 2026 with the scaling-in test (contract 2 at +1R, stop at contract 1's entry, both out at 2R).
+    {"name": "12 Rejection + EMA slope, scaling in (stop at entry, both at 2R)",
+     "changes": {"ENTRY_MODE": "retest_rejection", "RETEST_WINDOW_CANDLES": 12, "REGIME_FILTER": "ema_slope",
+                 "SCALE_IN_STOP": "entry", "SCALE_IN_EXIT": "both_2r"},
+     "trades": 850, "net": 7617.74},
 ]
 
 

@@ -44,7 +44,11 @@
       "MIDDAY_RULE": "off",
       "MIDDAY_START": "10:00",
       "MIDDAY_END": "12:00",
-      "MIDDAY_SLOPE_MIN": 1.25
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "off",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
     },
     "Mentor V1 (5-min)": {
       "SYMBOLS": [
@@ -89,7 +93,11 @@
       "MIDDAY_RULE": "off",
       "MIDDAY_START": "10:00",
       "MIDDAY_END": "12:00",
-      "MIDDAY_SLOPE_MIN": 1.25
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "off",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
     },
     "Exit test: trail 1R, close 2R (5-min)": {
       "SYMBOLS": [
@@ -134,7 +142,11 @@
       "MIDDAY_RULE": "off",
       "MIDDAY_START": "10:00",
       "MIDDAY_END": "12:00",
-      "MIDDAY_SLOPE_MIN": 1.25
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "off",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
     },
     "Trail from 1R only (5-min)": {
       "SYMBOLS": [
@@ -179,7 +191,11 @@
       "MIDDAY_RULE": "off",
       "MIDDAY_START": "10:00",
       "MIDDAY_END": "12:00",
-      "MIDDAY_SLOPE_MIN": 1.25
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "off",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
     },
     "2R target only (5-min)": {
       "SYMBOLS": [
@@ -224,7 +240,11 @@
       "MIDDAY_RULE": "off",
       "MIDDAY_START": "10:00",
       "MIDDAY_END": "12:00",
-      "MIDDAY_SLOPE_MIN": 1.25
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "off",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
     },
     "Cap A: 25 pts (2R target, 5-min)": {
       "SYMBOLS": [
@@ -269,7 +289,11 @@
       "MIDDAY_RULE": "off",
       "MIDDAY_START": "10:00",
       "MIDDAY_END": "12:00",
-      "MIDDAY_SLOPE_MIN": 1.25
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "off",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
     },
     "Cap B: 50 pts (2R target, 5-min)": {
       "SYMBOLS": [
@@ -314,7 +338,11 @@
       "MIDDAY_RULE": "off",
       "MIDDAY_START": "10:00",
       "MIDDAY_END": "12:00",
-      "MIDDAY_SLOPE_MIN": 1.25
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "off",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
     },
     "Cap C: 75 pts (2R target, 5-min)": {
       "SYMBOLS": [
@@ -359,7 +387,11 @@
       "MIDDAY_RULE": "off",
       "MIDDAY_START": "10:00",
       "MIDDAY_END": "12:00",
-      "MIDDAY_SLOPE_MIN": 1.25
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "off",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
     },
     "Cap D: 100 pts (2R target, 5-min)": {
       "SYMBOLS": [
@@ -404,7 +436,11 @@
       "MIDDAY_RULE": "off",
       "MIDDAY_START": "10:00",
       "MIDDAY_END": "12:00",
-      "MIDDAY_SLOPE_MIN": 1.25
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "off",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
     },
     "Baseline crossover (2R, 5-min)": {
       "SYMBOLS": [
@@ -449,7 +485,11 @@
       "MIDDAY_RULE": "off",
       "MIDDAY_START": "10:00",
       "MIDDAY_END": "12:00",
-      "MIDDAY_SLOPE_MIN": 1.25
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "off",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
     },
     "Retest 6 Touch (2R, 5-min)": {
       "SYMBOLS": [
@@ -494,7 +534,11 @@
       "MIDDAY_RULE": "off",
       "MIDDAY_START": "10:00",
       "MIDDAY_END": "12:00",
-      "MIDDAY_SLOPE_MIN": 1.25
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "off",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
     },
     "Retest 6 Rejection (2R, 5-min)": {
       "SYMBOLS": [
@@ -539,7 +583,11 @@
       "MIDDAY_RULE": "off",
       "MIDDAY_START": "10:00",
       "MIDDAY_END": "12:00",
-      "MIDDAY_SLOPE_MIN": 1.25
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "off",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
     },
     "Retest 12 Touch (2R, 5-min)": {
       "SYMBOLS": [
@@ -584,7 +632,11 @@
       "MIDDAY_RULE": "off",
       "MIDDAY_START": "10:00",
       "MIDDAY_END": "12:00",
-      "MIDDAY_SLOPE_MIN": 1.25
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "off",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
     },
     "Retest 12 Rejection (2R, 5-min)": {
       "SYMBOLS": [
@@ -629,7 +681,11 @@
       "MIDDAY_RULE": "off",
       "MIDDAY_START": "10:00",
       "MIDDAY_END": "12:00",
-      "MIDDAY_SLOPE_MIN": 1.25
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "off",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
     },
     "Retest 12 Touch LONGS ONLY (2R, 5-min)": {
       "SYMBOLS": [
@@ -674,7 +730,11 @@
       "MIDDAY_RULE": "off",
       "MIDDAY_START": "10:00",
       "MIDDAY_END": "12:00",
-      "MIDDAY_SLOPE_MIN": 1.25
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "off",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
     },
     "Retest 12 Rejection LONGS ONLY (2R, 5-min)": {
       "SYMBOLS": [
@@ -719,7 +779,11 @@
       "MIDDAY_RULE": "off",
       "MIDDAY_START": "10:00",
       "MIDDAY_END": "12:00",
-      "MIDDAY_SLOPE_MIN": 1.25
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "off",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
     },
     "12 Touch + EMA slope filter (2R, 5-min)": {
       "SYMBOLS": [
@@ -764,7 +828,11 @@
       "MIDDAY_RULE": "off",
       "MIDDAY_START": "10:00",
       "MIDDAY_END": "12:00",
-      "MIDDAY_SLOPE_MIN": 1.25
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "off",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
     },
     "12 Touch + ADX filter (2R, 5-min)": {
       "SYMBOLS": [
@@ -809,7 +877,11 @@
       "MIDDAY_RULE": "off",
       "MIDDAY_START": "10:00",
       "MIDDAY_END": "12:00",
-      "MIDDAY_SLOPE_MIN": 1.25
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "off",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
     },
     "12 Touch + Choppiness filter (2R, 5-min)": {
       "SYMBOLS": [
@@ -854,7 +926,11 @@
       "MIDDAY_RULE": "off",
       "MIDDAY_START": "10:00",
       "MIDDAY_END": "12:00",
-      "MIDDAY_SLOPE_MIN": 1.25
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "off",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
     },
     "12 Rejection + EMA slope filter (2R, 5-min)": {
       "SYMBOLS": [
@@ -899,7 +975,11 @@
       "MIDDAY_RULE": "off",
       "MIDDAY_START": "10:00",
       "MIDDAY_END": "12:00",
-      "MIDDAY_SLOPE_MIN": 1.25
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "off",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
     },
     "12 Rejection + ADX filter (2R, 5-min)": {
       "SYMBOLS": [
@@ -944,7 +1024,11 @@
       "MIDDAY_RULE": "off",
       "MIDDAY_START": "10:00",
       "MIDDAY_END": "12:00",
-      "MIDDAY_SLOPE_MIN": 1.25
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "off",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
     },
     "12 Rejection + Choppiness filter (2R, 5-min)": {
       "SYMBOLS": [
@@ -989,7 +1073,11 @@
       "MIDDAY_RULE": "off",
       "MIDDAY_START": "10:00",
       "MIDDAY_END": "12:00",
-      "MIDDAY_SLOPE_MIN": 1.25
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "off",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
     },
     "12 Rejection + EMA slope, 1A skip 10-12 (2R, 5-min)": {
       "SYMBOLS": [
@@ -1034,7 +1122,11 @@
       "MIDDAY_RULE": "skip",
       "MIDDAY_START": "10:00",
       "MIDDAY_END": "12:00",
-      "MIDDAY_SLOPE_MIN": 1.25
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "off",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
     },
     "12 Rejection + EMA slope, 1B slope 1.25 at 10-12 (2R, 5-min)": {
       "SYMBOLS": [
@@ -1079,7 +1171,11 @@
       "MIDDAY_RULE": "stricter_slope",
       "MIDDAY_START": "10:00",
       "MIDDAY_END": "12:00",
-      "MIDDAY_SLOPE_MIN": 1.25
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "off",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
     },
     "12 Rejection + EMA slope, 1C with the day at 10-12 (2R, 5-min)": {
       "SYMBOLS": [
@@ -1124,7 +1220,305 @@
       "MIDDAY_RULE": "with_day",
       "MIDDAY_START": "10:00",
       "MIDDAY_END": "12:00",
-      "MIDDAY_SLOPE_MIN": 1.25
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "off",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
+    },
+    "12 Rejection + EMA slope, add at 1R, stop at entry, both at 2R (5-min)": {
+      "SYMBOLS": [
+        "QQQ"
+      ],
+      "TIMEFRAME_MINUTES": 5,
+      "START_DATE": "2021-01-01",
+      "QQQ_TO_MNQ": 41.0,
+      "TIMEZONE": "America/Chicago",
+      "ENTRY_WINDOW_START": "08:30",
+      "ENTRY_WINDOW_END": "14:30",
+      "FORCE_CLOSE_TIME": "14:55",
+      "EMA_FAST": 9,
+      "EMA_MID": 21,
+      "EMA_SLOW": 50,
+      "VWAP_RESET_TIME": "08:30",
+      "SWING_CANDLES": 2,
+      "STOP_BUFFER_POINTS": 1.0,
+      "BREAKEVEN_AT_R": 1.0,
+      "LOCK_AT_R": 2.0,
+      "LOCK_IN_R": 1.0,
+      "TRAIL_BY_R": 1.0,
+      "TRAIL_START_AT_R": 2.0,
+      "TAKE_PROFIT_AT_R": 2,
+      "CONTRACTS": 1,
+      "POINT_VALUE": 2.0,
+      "TICK_SIZE": 0.25,
+      "COMMISSION_PER_SIDE": 0.62,
+      "SLIPPAGE_TICKS": 1,
+      "STARTING_CAPITAL": 10000,
+      "DAILY_LOSS_LIMIT": 0,
+      "MAX_STOP_POINTS": 0,
+      "ENTRY_MODE": "retest_rejection",
+      "RETEST_WINDOW_CANDLES": 12,
+      "TRADE_DIRECTION": "both",
+      "REGIME_FILTER": "ema_slope",
+      "FILTER_PERIOD": 14,
+      "SLOPE_CANDLES": 12,
+      "EMA_SLOPE_MIN": 0.83,
+      "ADX_MIN": 25,
+      "CHOP_MAX": 61.8,
+      "MIDDAY_RULE": "off",
+      "MIDDAY_START": "10:00",
+      "MIDDAY_END": "12:00",
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "entry",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
+    },
+    "12 Rejection + EMA slope, add at 1R, stop at entry, trail 9 EMA (5-min)": {
+      "SYMBOLS": [
+        "QQQ"
+      ],
+      "TIMEFRAME_MINUTES": 5,
+      "START_DATE": "2021-01-01",
+      "QQQ_TO_MNQ": 41.0,
+      "TIMEZONE": "America/Chicago",
+      "ENTRY_WINDOW_START": "08:30",
+      "ENTRY_WINDOW_END": "14:30",
+      "FORCE_CLOSE_TIME": "14:55",
+      "EMA_FAST": 9,
+      "EMA_MID": 21,
+      "EMA_SLOW": 50,
+      "VWAP_RESET_TIME": "08:30",
+      "SWING_CANDLES": 2,
+      "STOP_BUFFER_POINTS": 1.0,
+      "BREAKEVEN_AT_R": 1.0,
+      "LOCK_AT_R": 2.0,
+      "LOCK_IN_R": 1.0,
+      "TRAIL_BY_R": 1.0,
+      "TRAIL_START_AT_R": 2.0,
+      "TAKE_PROFIT_AT_R": 2,
+      "CONTRACTS": 1,
+      "POINT_VALUE": 2.0,
+      "TICK_SIZE": 0.25,
+      "COMMISSION_PER_SIDE": 0.62,
+      "SLIPPAGE_TICKS": 1,
+      "STARTING_CAPITAL": 10000,
+      "DAILY_LOSS_LIMIT": 0,
+      "MAX_STOP_POINTS": 0,
+      "ENTRY_MODE": "retest_rejection",
+      "RETEST_WINDOW_CANDLES": 12,
+      "TRADE_DIRECTION": "both",
+      "REGIME_FILTER": "ema_slope",
+      "FILTER_PERIOD": 14,
+      "SLOPE_CANDLES": 12,
+      "EMA_SLOPE_MIN": 0.83,
+      "ADX_MIN": 25,
+      "CHOP_MAX": 61.8,
+      "MIDDAY_RULE": "off",
+      "MIDDAY_START": "10:00",
+      "MIDDAY_END": "12:00",
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "entry",
+      "SCALE_IN_EXIT": "trail_9",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
+    },
+    "12 Rejection + EMA slope, add at 1R, stop at entry, trail 21 EMA (5-min)": {
+      "SYMBOLS": [
+        "QQQ"
+      ],
+      "TIMEFRAME_MINUTES": 5,
+      "START_DATE": "2021-01-01",
+      "QQQ_TO_MNQ": 41.0,
+      "TIMEZONE": "America/Chicago",
+      "ENTRY_WINDOW_START": "08:30",
+      "ENTRY_WINDOW_END": "14:30",
+      "FORCE_CLOSE_TIME": "14:55",
+      "EMA_FAST": 9,
+      "EMA_MID": 21,
+      "EMA_SLOW": 50,
+      "VWAP_RESET_TIME": "08:30",
+      "SWING_CANDLES": 2,
+      "STOP_BUFFER_POINTS": 1.0,
+      "BREAKEVEN_AT_R": 1.0,
+      "LOCK_AT_R": 2.0,
+      "LOCK_IN_R": 1.0,
+      "TRAIL_BY_R": 1.0,
+      "TRAIL_START_AT_R": 2.0,
+      "TAKE_PROFIT_AT_R": 2,
+      "CONTRACTS": 1,
+      "POINT_VALUE": 2.0,
+      "TICK_SIZE": 0.25,
+      "COMMISSION_PER_SIDE": 0.62,
+      "SLIPPAGE_TICKS": 1,
+      "STARTING_CAPITAL": 10000,
+      "DAILY_LOSS_LIMIT": 0,
+      "MAX_STOP_POINTS": 0,
+      "ENTRY_MODE": "retest_rejection",
+      "RETEST_WINDOW_CANDLES": 12,
+      "TRADE_DIRECTION": "both",
+      "REGIME_FILTER": "ema_slope",
+      "FILTER_PERIOD": 14,
+      "SLOPE_CANDLES": 12,
+      "EMA_SLOPE_MIN": 0.83,
+      "ADX_MIN": 25,
+      "CHOP_MAX": 61.8,
+      "MIDDAY_RULE": "off",
+      "MIDDAY_START": "10:00",
+      "MIDDAY_END": "12:00",
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "entry",
+      "SCALE_IN_EXIT": "trail_21",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
+    },
+    "12 Rejection + EMA slope, add at 1R, stop halfway, both at 2R (5-min)": {
+      "SYMBOLS": [
+        "QQQ"
+      ],
+      "TIMEFRAME_MINUTES": 5,
+      "START_DATE": "2021-01-01",
+      "QQQ_TO_MNQ": 41.0,
+      "TIMEZONE": "America/Chicago",
+      "ENTRY_WINDOW_START": "08:30",
+      "ENTRY_WINDOW_END": "14:30",
+      "FORCE_CLOSE_TIME": "14:55",
+      "EMA_FAST": 9,
+      "EMA_MID": 21,
+      "EMA_SLOW": 50,
+      "VWAP_RESET_TIME": "08:30",
+      "SWING_CANDLES": 2,
+      "STOP_BUFFER_POINTS": 1.0,
+      "BREAKEVEN_AT_R": 1.0,
+      "LOCK_AT_R": 2.0,
+      "LOCK_IN_R": 1.0,
+      "TRAIL_BY_R": 1.0,
+      "TRAIL_START_AT_R": 2.0,
+      "TAKE_PROFIT_AT_R": 2,
+      "CONTRACTS": 1,
+      "POINT_VALUE": 2.0,
+      "TICK_SIZE": 0.25,
+      "COMMISSION_PER_SIDE": 0.62,
+      "SLIPPAGE_TICKS": 1,
+      "STARTING_CAPITAL": 10000,
+      "DAILY_LOSS_LIMIT": 0,
+      "MAX_STOP_POINTS": 0,
+      "ENTRY_MODE": "retest_rejection",
+      "RETEST_WINDOW_CANDLES": 12,
+      "TRADE_DIRECTION": "both",
+      "REGIME_FILTER": "ema_slope",
+      "FILTER_PERIOD": 14,
+      "SLOPE_CANDLES": 12,
+      "EMA_SLOPE_MIN": 0.83,
+      "ADX_MIN": 25,
+      "CHOP_MAX": 61.8,
+      "MIDDAY_RULE": "off",
+      "MIDDAY_START": "10:00",
+      "MIDDAY_END": "12:00",
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "halfway",
+      "SCALE_IN_EXIT": "both_2r",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
+    },
+    "12 Rejection + EMA slope, add at 1R, stop halfway, trail 9 EMA (5-min)": {
+      "SYMBOLS": [
+        "QQQ"
+      ],
+      "TIMEFRAME_MINUTES": 5,
+      "START_DATE": "2021-01-01",
+      "QQQ_TO_MNQ": 41.0,
+      "TIMEZONE": "America/Chicago",
+      "ENTRY_WINDOW_START": "08:30",
+      "ENTRY_WINDOW_END": "14:30",
+      "FORCE_CLOSE_TIME": "14:55",
+      "EMA_FAST": 9,
+      "EMA_MID": 21,
+      "EMA_SLOW": 50,
+      "VWAP_RESET_TIME": "08:30",
+      "SWING_CANDLES": 2,
+      "STOP_BUFFER_POINTS": 1.0,
+      "BREAKEVEN_AT_R": 1.0,
+      "LOCK_AT_R": 2.0,
+      "LOCK_IN_R": 1.0,
+      "TRAIL_BY_R": 1.0,
+      "TRAIL_START_AT_R": 2.0,
+      "TAKE_PROFIT_AT_R": 2,
+      "CONTRACTS": 1,
+      "POINT_VALUE": 2.0,
+      "TICK_SIZE": 0.25,
+      "COMMISSION_PER_SIDE": 0.62,
+      "SLIPPAGE_TICKS": 1,
+      "STARTING_CAPITAL": 10000,
+      "DAILY_LOSS_LIMIT": 0,
+      "MAX_STOP_POINTS": 0,
+      "ENTRY_MODE": "retest_rejection",
+      "RETEST_WINDOW_CANDLES": 12,
+      "TRADE_DIRECTION": "both",
+      "REGIME_FILTER": "ema_slope",
+      "FILTER_PERIOD": 14,
+      "SLOPE_CANDLES": 12,
+      "EMA_SLOPE_MIN": 0.83,
+      "ADX_MIN": 25,
+      "CHOP_MAX": 61.8,
+      "MIDDAY_RULE": "off",
+      "MIDDAY_START": "10:00",
+      "MIDDAY_END": "12:00",
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "halfway",
+      "SCALE_IN_EXIT": "trail_9",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
+    },
+    "12 Rejection + EMA slope, add at 1R, stop halfway, trail 21 EMA (5-min)": {
+      "SYMBOLS": [
+        "QQQ"
+      ],
+      "TIMEFRAME_MINUTES": 5,
+      "START_DATE": "2021-01-01",
+      "QQQ_TO_MNQ": 41.0,
+      "TIMEZONE": "America/Chicago",
+      "ENTRY_WINDOW_START": "08:30",
+      "ENTRY_WINDOW_END": "14:30",
+      "FORCE_CLOSE_TIME": "14:55",
+      "EMA_FAST": 9,
+      "EMA_MID": 21,
+      "EMA_SLOW": 50,
+      "VWAP_RESET_TIME": "08:30",
+      "SWING_CANDLES": 2,
+      "STOP_BUFFER_POINTS": 1.0,
+      "BREAKEVEN_AT_R": 1.0,
+      "LOCK_AT_R": 2.0,
+      "LOCK_IN_R": 1.0,
+      "TRAIL_BY_R": 1.0,
+      "TRAIL_START_AT_R": 2.0,
+      "TAKE_PROFIT_AT_R": 2,
+      "CONTRACTS": 1,
+      "POINT_VALUE": 2.0,
+      "TICK_SIZE": 0.25,
+      "COMMISSION_PER_SIDE": 0.62,
+      "SLIPPAGE_TICKS": 1,
+      "STARTING_CAPITAL": 10000,
+      "DAILY_LOSS_LIMIT": 0,
+      "MAX_STOP_POINTS": 0,
+      "ENTRY_MODE": "retest_rejection",
+      "RETEST_WINDOW_CANDLES": 12,
+      "TRADE_DIRECTION": "both",
+      "REGIME_FILTER": "ema_slope",
+      "FILTER_PERIOD": 14,
+      "SLOPE_CANDLES": 12,
+      "EMA_SLOPE_MIN": 0.83,
+      "ADX_MIN": 25,
+      "CHOP_MAX": 61.8,
+      "MIDDAY_RULE": "off",
+      "MIDDAY_START": "10:00",
+      "MIDDAY_END": "12:00",
+      "MIDDAY_SLOPE_MIN": 1.25,
+      "SCALE_IN_STOP": "halfway",
+      "SCALE_IN_EXIT": "trail_21",
+      "SCALE_IN_AT_R": 1.0,
+      "SCALE_IN_TRAIL_BUFFER_POINTS": 1.0
     }
   },
   "groups": {
@@ -1152,7 +1546,13 @@
     "12 Rejection + Choppiness filter (2R, 5-min)": "Chop filter tests (Dec 13)",
     "12 Rejection + EMA slope, 1A skip 10-12 (2R, 5-min)": "Midday tests (Dec 15)",
     "12 Rejection + EMA slope, 1B slope 1.25 at 10-12 (2R, 5-min)": "Midday tests (Dec 15)",
-    "12 Rejection + EMA slope, 1C with the day at 10-12 (2R, 5-min)": "Midday tests (Dec 15)"
+    "12 Rejection + EMA slope, 1C with the day at 10-12 (2R, 5-min)": "Midday tests (Dec 15)",
+    "12 Rejection + EMA slope, add at 1R, stop at entry, both at 2R (5-min)": "Scaling-in tests (Dec 15)",
+    "12 Rejection + EMA slope, add at 1R, stop at entry, trail 9 EMA (5-min)": "Scaling-in tests (Dec 15)",
+    "12 Rejection + EMA slope, add at 1R, stop at entry, trail 21 EMA (5-min)": "Scaling-in tests (Dec 15)",
+    "12 Rejection + EMA slope, add at 1R, stop halfway, both at 2R (5-min)": "Scaling-in tests (Dec 15)",
+    "12 Rejection + EMA slope, add at 1R, stop halfway, trail 9 EMA (5-min)": "Scaling-in tests (Dec 15)",
+    "12 Rejection + EMA slope, add at 1R, stop halfway, trail 21 EMA (5-min)": "Scaling-in tests (Dec 15)"
   },
   "groupOrder": [
     "Mentor V1 (original)",
@@ -1161,7 +1561,8 @@
     "Entry tests (Dec 11)",
     "Direction tests (Dec 11)",
     "Chop filter tests (Dec 13)",
-    "Midday tests (Dec 15)"
+    "Midday tests (Dec 15)",
+    "Scaling-in tests (Dec 15)"
   ],
   "archived": [],
   "created": {
@@ -1189,6 +1590,12 @@
     "12 Rejection + Choppiness filter (2R, 5-min)": "2026-12-13",
     "12 Rejection + EMA slope, 1A skip 10-12 (2R, 5-min)": "2026-12-15",
     "12 Rejection + EMA slope, 1B slope 1.25 at 10-12 (2R, 5-min)": "2026-12-15",
-    "12 Rejection + EMA slope, 1C with the day at 10-12 (2R, 5-min)": "2026-12-15"
+    "12 Rejection + EMA slope, 1C with the day at 10-12 (2R, 5-min)": "2026-12-15",
+    "12 Rejection + EMA slope, add at 1R, stop at entry, both at 2R (5-min)": "2026-12-15",
+    "12 Rejection + EMA slope, add at 1R, stop at entry, trail 9 EMA (5-min)": "2026-12-15",
+    "12 Rejection + EMA slope, add at 1R, stop at entry, trail 21 EMA (5-min)": "2026-12-15",
+    "12 Rejection + EMA slope, add at 1R, stop halfway, both at 2R (5-min)": "2026-12-15",
+    "12 Rejection + EMA slope, add at 1R, stop halfway, trail 9 EMA (5-min)": "2026-12-15",
+    "12 Rejection + EMA slope, add at 1R, stop halfway, trail 21 EMA (5-min)": "2026-12-15"
   }
 }

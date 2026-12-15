@@ -4,6 +4,15 @@ Newest session at the top. Keep each entry short.
 
 ---
 
+## 2026-12-15 (later)
+- **Mentor (Dec 15):** set aside 1B, 1C, all fixed-contract and step-up pauses. Next: step-up + 1A vs step-up; a drawdown ladder (cut contracts at 5/10/15% below peak, suspend at 20%) with a restore rule to define first; ladder + 1A; scaling in as its own report; validate the best on real MNQ data and untested periods. Targets: $15,000+ net, max DD $4,000 or less, under 20%, profit per $ DD 3.75+.
+- **Scaling in:** built into the bot (off by default; one position at a time, Sol's call). All 6 versions made less than 1 contract ($6,974 to $7,653 vs $8,055.50) with bigger drawdowns; contract 2 hit its starting stop about as often as it reached 2R. Contract 2 re-simulated separately on 5,083 trades (0 differences). 11 of 11 checks pass.
+- **Step-up + 1A:** +$14,963.04, max DD $3,976.06 (16.4%), ratio 3.76, PF 1.27, worst month -$1,794.80, longest recovery 584 days. Right at three targets, $37 short on profit.
+- **Data:** QQQ 5-min 2016-01-04 to 2020-12-31 (1,259 days) downloaded on Sol's Mac; 2016-2020 early closes added and confirmed from the candles.
+- **Start next time with:** the mentor's answer on the ladder definition; agree validation criteria before running 2016-2020.
+
+---
+
 ## 2026-12-15
 - **Did:** Mentor approved the midday tests (1A skip 10-12, 1B slope 1.25 at 10-12, 1C with the day at 10-12) and drawdown pauses A/B. Built MIDDAY_RULE into the bot (checked on the entry-trigger candle, window by fill time). Pauses replayed on the 12 Rejection + EMA slope trades (exact, no code change).
 - **Midday (vs +$8,055.50 / max DD $2,610):** 1A +$8,274.04 / $1,742 (2021 -$446, 2023 +$754, luck 1.8%); 1B +$7,952.54 / $2,196; 1C +$8,860.08 / $2,510 (only 22 trades changed). All pass; 1A gives up 127 winners to avoid 263 losers (dollars about even), 2022 fell $1,484.

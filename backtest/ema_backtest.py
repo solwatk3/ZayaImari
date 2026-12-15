@@ -242,6 +242,143 @@ def close_trade(trade, raw_exit, exit_time, reason, label):
 
 
 # ---------------------------------------------------------------
+# Scaling in (SCALE_IN_STOP not "off"): a second contract on winners
+# ---------------------------------------------------------------
+
+def better_stop(direction, current, candidate):
+    """The stop that protects more (higher for longs, lower for shorts)."""
+    return max(current, candidate) if direction == 1 else min(current, candidate)
+
+
+def close_contract2(c2, raw_exit, exit_time, reason, direction):
+    """Closes contract 2 and works out its gross, costs and net (1 contract)."""
+    pv = s.POINT_VALUE
+    exit_fill = raw_exit - direction * slip()
+    c2["exit_time"], c2["raw_exit"], c2["exit_fill"], c2["exit_reason"] = exit_time, raw_exit, exit_fill, reason
+    c2["gross"] = (raw_exit - c2["raw_entry"]) * direction * pv
+    c2["commission"] = 2 * s.COMMISSION_PER_SIDE
+    c2["slippage_cost"] = 2 * slip() * pv
+    c2["net"] = (exit_fill - c2["entry"]) * direction * pv - c2["commission"]
+
+
+def finish_scaled(pos):
+    """When contract 1 (and contract 2, if added) are both closed, returns one
+    results row for the whole trade; otherwise None."""
+    row, c2 = pos.get("c1_row"), pos.get("c2")
+    if row is None or (c2 is not None and "exit_time" not in c2):
+        return None
+    row = dict(row, c1_profit=row["profit"], c1_exit_time=row["exit_time"], c1_exit_reason=row["exit_reason"],
+               add_skipped=pos.get("add_skipped", ""))
+    if c2 is None:
+        return row
+    row.update({
+        "contracts": 2,
+        "add_time": c2["time"], "add_price": round(c2["entry"], 2), "add_stop": c2["initial_stop"],
+        "add_final_stop": round(c2["stop"], 2), "add_exit_time": c2["exit_time"],
+        "add_exit_price": round(c2["exit_fill"], 2), "add_exit_reason": c2["exit_reason"],
+        "add_stop_changes": "; ".join(c2["changes"]), "add_profit": round(c2["net"], 2),
+        "exit_time": max(row["exit_time"], c2["exit_time"]),
+        "exit_reason": row["exit_reason"] + " | contract 2: " + c2["exit_reason"],
+        "gross_profit": round(row["gross_profit"] + c2["gross"], 2),
+        "commission": round(row["commission"] + c2["commission"], 2),
+        "slippage_cost": round(row["slippage_cost"] + c2["slippage_cost"], 2),
+        "profit": round(row["profit"] + c2["net"], 2),
+    })
+    row["r_multiple"] = round(row["profit"] / row["initial_risk"], 2)
+    return row
+
+
+def manage_scaled(pos, candle, next_day, label):
+    """
+    One candle of a trade that can scale in. pos = contract 1 (the normal
+    trade dict); contract 2 lives in pos["c2"]. Same cautious candle rules as
+    one contract: fills at the open, stops checked first, stops move only after
+    the candle closes. Returns the finished results row, or None while open.
+    """
+    d, r = pos["direction"], pos["risk_points"]
+    pos.setdefault("c2", None)
+    force_close = close_time(candle.day, s.FORCE_CLOSE_TIME)
+
+    # 0. Contract 2 fills at this candle's open if it was triggered last candle.
+    if pos.pop("add_pending", False) and pos.get("c1_row") is None and candle.clock < force_close:
+        fill = candle.open + d * slip()
+        stop2 = pos["entry"] if s.SCALE_IN_STOP == "entry" else (pos["entry"] + fill) / 2
+        stop2 = to_tick(stop2)
+        if (fill - stop2) * d > 0:
+            pos["c2"] = {"raw_entry": candle.open, "entry": fill, "stop": stop2, "initial_stop": stop2,
+                         "time": candle.timestamp, "trailing": False, "changes": []}
+        else:
+            pos["add_skipped"] = "price already back at contract 2's stop"
+    c2 = pos["c2"]
+    c1_open = pos.get("c1_row") is None
+    c2_open = c2 is not None and "exit_time" not in c2
+
+    # 1. End of the trading day: close whatever is open at this candle's open.
+    if candle.clock >= force_close:
+        reason = ("end of day (2:55 PM close)" if force_close == s.FORCE_CLOSE_TIME
+                  else "end of day (half day, 11:55 AM close)")
+        if c1_open:
+            pos["c1_row"] = close_trade(pos, candle.open, candle.timestamp, reason, label)
+        if c2_open:
+            close_contract2(c2, candle.open, candle.timestamp, reason, d)
+        return finish_scaled(pos)
+
+    target = to_tick(pos["entry"] + d * s.TAKE_PROFIT_AT_R * r)
+    hit_target = False
+    # 2. Contract 1: exactly the one-contract rules.
+    if c1_open:
+        track_best(pos, candle)
+        hit = check_stop(pos, candle)
+        tgt = check_target(pos, candle) if hit is None else None
+        if hit is not None:
+            pos["c1_row"] = close_trade(pos, hit, candle.timestamp, pos["stage"] + " hit", label)
+        elif tgt is not None:
+            pos["c1_row"] = close_trade(pos, tgt, candle.timestamp, f"profit target (+{s.TAKE_PROFIT_AT_R:g}R) hit", label)
+            hit_target = True
+    # 3. Contract 2: its stop is checked first, with the stop it had when the candle opened.
+    if c2_open:
+        if (d == 1 and candle.low <= c2["stop"]) or (d == -1 and candle.high >= c2["stop"]):
+            raw = min(candle.open, c2["stop"]) if d == 1 else max(candle.open, c2["stop"])
+            close_contract2(c2, raw, candle.timestamp, "trailing stop hit" if c2["trailing"] else "starting stop hit", d)
+        elif s.SCALE_IN_EXIT == "both_2r" and ((d == 1 and candle.high >= target) or (d == -1 and candle.low <= target)):
+            raw = max(candle.open, target) if d == 1 else min(candle.open, target)
+            close_contract2(c2, raw, candle.timestamp, f"profit target (+{s.TAKE_PROFIT_AT_R:g}R) hit", d)
+    c1_open = pos.get("c1_row") is None
+    c2_open = c2 is not None and "exit_time" not in c2
+
+    # 4. Last candle of a day that closes early: out at the close.
+    if next_day != candle.day:
+        if c1_open:
+            pos["c1_row"] = close_trade(pos, candle.close, candle.timestamp, "end of day (market closed early)", label)
+        if c2_open:
+            close_contract2(c2, candle.close, candle.timestamp, "end of day (market closed early)", d)
+        return finish_scaled(pos)
+
+    # 5. After the candle closes: move stops, and maybe trigger contract 2.
+    if c1_open:
+        move_stop(pos, candle)
+        gained = (pos["best"] - pos["entry"]) * d
+        if c2 is None and not pos.get("add_triggered") and gained >= s.SCALE_IN_AT_R * r:
+            pos["add_triggered"] = True
+            pos["add_pending"] = True                 # contract 2 buys at the next candle's open
+    if c2_open and s.SCALE_IN_EXIT in ("trail_9", "trail_21"):
+        if hit_target and not c2["trailing"]:
+            # Contract 1 just closed at 2R: contract 2 now risks nothing on itself.
+            c2["trailing"] = True
+            new = better_stop(d, c2["stop"], to_tick(c2["entry"]))
+            if new != c2["stop"]:
+                c2["stop"] = new
+                c2["changes"].append(f"{candle.timestamp.strftime('%H:%M')} own entry {new:.2f}")
+        if c2["trailing"]:
+            ema = candle.ema_fast if s.SCALE_IN_EXIT == "trail_9" else candle.ema_mid
+            new = better_stop(d, c2["stop"], to_tick(ema - d * s.SCALE_IN_TRAIL_BUFFER_POINTS))
+            if new != c2["stop"]:
+                c2["stop"] = new
+                c2["changes"].append(f"{candle.timestamp.strftime('%H:%M')} trail {new:.2f}")
+    return finish_scaled(pos)
+
+
+# ---------------------------------------------------------------
 # Retest entries (ENTRY_MODE = retest_touch or retest_rejection)
 # ---------------------------------------------------------------
 
@@ -322,6 +459,10 @@ def run_backtest(symbol, table):
     pending_long = None        # its direction (retest touch candles are not crossovers)
     pending_cross = None       # the crossover that started it
     setup = None               # a retest setup in progress (retest modes only)
+    if s.SCALE_IN_STOP not in ("off", "entry", "halfway") or s.SCALE_IN_EXIT not in ("both_2r", "trail_9", "trail_21"):
+        raise ValueError("SCALE_IN_STOP must be off, entry or halfway; SCALE_IN_EXIT must be both_2r, trail_9 or trail_21")
+    if s.SCALE_IN_STOP != "off" and (s.CONTRACTS != 1 or not s.TAKE_PROFIT_AT_R):
+        raise ValueError("Scaling in needs CONTRACTS = 1 and a TAKE_PROFIT_AT_R target")
     if s.ENTRY_MODE not in ("crossover", "retest_touch", "retest_rejection"):
         raise ValueError(f"ENTRY_MODE must be crossover, retest_touch or retest_rejection, not {s.ENTRY_MODE!r}")
     # Name used in the skipped counts when the trend vs chop filter blocks a trade.
@@ -347,7 +488,14 @@ def run_backtest(symbol, table):
             pending = None
 
         # B. Manage the open trade with this candle.
-        if position is not None:
+        if position is not None and s.SCALE_IN_STOP != "off":
+            # Scaling in: contract 1 and contract 2 together (see manage_scaled).
+            row = manage_scaled(position, candle, next_day, label)
+            if row is not None:
+                trades.append(row)
+                daily[candle.day] = day_net + row["profit"]
+                position = None
+        if position is not None and s.SCALE_IN_STOP == "off":
             exit_price, reason = None, None
             force_close = close_time(candle.day, s.FORCE_CLOSE_TIME)    # 11:55 on half days
             if candle.clock >= force_close:

@@ -200,3 +200,30 @@ MIDDAY_END = "12:00"
 # stricter_slope only: the smallest 50 EMA slope (in ATRs, in the trade
 # direction) allowed in the window. LOCKED at 1.25 for the Dec 15 tests.
 MIDDAY_SLOPE_MIN = 1.25
+
+# ---------------------------------------------------------------
+# SCALING IN (mentor approved Dec 14, 2026; a separate test)
+# ---------------------------------------------------------------
+
+# Adds a second contract to a winning trade. When contract 1 reaches
+# SCALE_IN_AT_R (the same moment its stop moves to breakeven), contract 2 is
+# bought at the next candle's open, with its own commission and slippage.
+# Skipped if price is already back at contract 2's stop. While either contract
+# is open, no new trade starts (one position at a time). Choices for contract 2's
+# starting stop: off = no scaling in (the normal one-contract strategy),
+# entry = contract 1's entry price (both share one stop), halfway = halfway
+# between contract 1's entry and contract 2's entry (about +0.5R, tighter).
+SCALE_IN_STOP = "off"
+
+# How the two contracts exit. both_2r = both close at contract 1's original 2R
+# target. trail_9 / trail_21 = contract 1 closes at 2R; at that moment
+# contract 2's stop moves to at least its own entry price, then after each
+# candle closes it moves to the 9 (or 21) EMA minus SCALE_IN_TRAIL_BUFFER_POINTS
+# (plus for shorts), never backward. Anything still open closes at the end of day.
+SCALE_IN_EXIT = "both_2r"
+
+# Profit level (in contract 1's R) that adds contract 2. LOCKED at 1.0.
+SCALE_IN_AT_R = 1.0
+
+# Room in MNQ points between the EMA and contract 2's trailing stop.
+SCALE_IN_TRAIL_BUFFER_POINTS = 1.0
