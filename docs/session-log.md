@@ -4,6 +4,24 @@ Newest session at the top. Keep each entry short.
 
 ---
 
+## 2026-12-16 (later)
+- **Mentor asked for a candid assessment** and a breakdown of losing months, 2021 and 2023. Sent the assessment (drafted with Sol) and built the breakdown report (analysis only).
+- **Key findings (12 Rejection + EMA slope + 1A, 1 contract, in R = result / dollars risked):** total +42.3R, avg +0.07R per trade. 2022 = 54% of all R; 2021 about 0R (shorts -9.1R, longs +9.1R); 2023 +8.3R (2nd best in R, small in $ because risk per trade was low); 2024 +0.2R despite +$2,112. Best 10 trades = 47% of R, best 20 = 94%. Losing months (28 of 71) = quiet and sideways days with full stops; time of day and direction do not separate them. Daily-trend alignment helped 2021 (-7.7R against) but hurt 2023 (+7.7R against). The 584-day recovery (Sep 2022 to Apr 2024) was a flat +5.6R stretch.
+- **Checks:** key numbers re-calculated from raw files by separate code (0 differences).
+- **Start next time with:** the mentor's decision on the 2016-2020 criteria (judge in R). Then run 2016-2020 once.
+
+---
+
+## 2026-12-16
+- **Did:** Mentor approved the drawdown ladder as written. Ran step-up + ladder and step-up + ladder + 1A (replayed on the trade lists; exact). Built the combined report with step-up + 1A.
+- **Results ($10,000 start):** step-up $13,893 / DD $6,133 (29.5%) / ratio 2.27; step-up + 1A $14,963 / $3,976 (16.4%) / 3.76 (3 of 4 targets); step-up + ladder $4,986 / $2,799 (20.3%) / 1.78; step-up + ladder + 1A $7,393 / $2,290 (16.4%) / 3.23.
+- **Why the ladder failed:** a 5% dip is normal for this strategy, so 439 of 831 trades ran below normal size; drops at full size, rebounds at reduced size. The 16.4% drop-from-peak comes from 2021 at 1 contract, so sizing cannot lower it.
+- **Gap found:** after a 20% suspension ends the account is still 20% below its high, so it re-suspended twice (Dec 2021 to Jan 2022). Kept as approved; suggested fix: re-suspend only on a new low.
+- **Checks:** ladder re-calculated separately (0 differences); missed/avoided/extra/new add up exactly to each difference.
+- **Start next time with:** mentor's answers (lead configuration, set ladder aside, 2016-2020 criteria). Then run 2016-2020 once.
+
+---
+
 ## 2026-12-15 (later)
 - **Mentor (Dec 15):** set aside 1B, 1C, all fixed-contract and step-up pauses. Next: step-up + 1A vs step-up; a drawdown ladder (cut contracts at 5/10/15% below peak, suspend at 20%) with a restore rule to define first; ladder + 1A; scaling in as its own report; validate the best on real MNQ data and untested periods. Targets: $15,000+ net, max DD $4,000 or less, under 20%, profit per $ DD 3.75+.
 - **Scaling in:** built into the bot (off by default; one position at a time, Sol's call). All 6 versions made less than 1 contract ($6,974 to $7,653 vs $8,055.50) with bigger drawdowns; contract 2 hit its starting stop about as often as it reached 2R. Contract 2 re-simulated separately on 5,083 trades (0 differences). 11 of 11 checks pass.

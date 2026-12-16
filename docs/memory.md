@@ -32,6 +32,8 @@ Record important decisions here, with the reason, so future sessions don't redo 
 - 2026-12-15: Mentor priorities: consistency and capital protection first (weak 2021 and 2023), 1 contract as the main baseline, more profit from better decisions, not more risk. $5,000/month pre-tax is a later milestone.
 - 2026-12-15: Scaling in (contract 2 at +1R) tested and set aside pending mentor: it lost money in every version. Settings stay in the bot, off.
 - 2026-12-15: 2016-2020 QQQ data is the only untested history we have. Use it ONCE, with pass criteria agreed in advance, and do not tune anything on it afterward.
+- 2026-12-16: Drawdown ladder (approved definition) tested and suggested to set aside: it cut profit far more than drawdown. Lead configuration: step-up + 1A. Lesson: this strategy's drops are usually followed by rebounds, so rules that shrink or pause after drops tend to miss the recovery.
+- 2026-12-16: Judge results in R (profit / dollars risked), not only dollars: MNQ price rose, so dollar results flatter recent years. The edge is concentrated (best 20 of 579 trades = 94% of R); judge new filters first by whether they keep the big winners.
 
 ## Things to remember
 - Code settings are meant to be changed in `backtest/settings.py`, never inside the strategy code
