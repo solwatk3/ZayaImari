@@ -23,6 +23,13 @@ TIMEFRAME_MINUTES = 5
 # The end date comes from END_DATE in settings.py (empty = up to yesterday).
 START_DATE = "2021-01-01"
 
+# Last day of price data to load, "YYYY-MM-DD". Empty = END_DATE in
+# settings.py (up to yesterday). Set it to use a data file you already
+# saved, e.g. "2026-12-10" for 2021 onward or "2020-12-31" for the
+# 2016-2020 file (with START_DATE "2016-01-01"). A matching saved file is
+# loaded without downloading anything.
+DATA_END_DATE = "2026-12-10"
+
 # QQQ price times this number = roughly the MNQ price. Every QQQ price is
 # multiplied by it and rounded to the nearest MNQ tick, so the 1-point
 # stop buffer, tick slippage and $2 per point work like real MNQ.

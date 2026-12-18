@@ -617,7 +617,9 @@ def main():
         print(f"Note: QQQ prices x {s.QQQ_TO_MNQ} stand in for MNQ until real MNQ data is added.")
 
     for symbol in s.SYMBOLS:
-        table = load_candles(symbol, timeframe_minutes=s.TIMEFRAME_MINUTES, start_date=s.START_DATE)
+        # DATA_END_DATE (if set) picks a saved data file instead of "up to yesterday".
+        table = load_candles(symbol, timeframe_minutes=s.TIMEFRAME_MINUTES, start_date=s.START_DATE,
+                             end_date=getattr(s, "DATA_END_DATE", "") or None)
         trades, days, skipped = run_backtest(symbol, table)
         label = TRADE_LABEL.get(symbol, symbol)
         summarize(label, trades, days, skipped)

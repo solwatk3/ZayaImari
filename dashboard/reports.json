@@ -1,0 +1,21 @@
+{
+ "2026-12-07 First_EMA_BackTest_1min": "First EMA Cross run (Mentor V1, 1-min): 10,170 trades, 26.1% win rate.",
+ "2026-12-07 First_EMA_BackTest_5min": "Mentor V1 on 5-min candles: 2,822 trades, 33.6% win rate.",
+ "2026-12-08 Exit test trail 1R close 2R 5-min - first run": "Exit test (trail from 1R, close at 2R): 3,012 trades, 47.6% win rate.",
+ "2026-12-08 2R target only 5-min vs Trail from 1R only 5-min": "Comparison: 2R target only vs trail from 1R only.",
+ "2026-12-08 Exit test trail 1R close 2R 5-min vs First_EMA_BackTest": "Comparison: exit test vs the first EMA backtest.",
+ "2026-12-10 Max stop filter test": "No stop cap passed: every cap lost more than the control (-$1,079.38) and all lost in 2025-2026.",
+ "2026-12-11 EMA retest test plan": "Plan and open questions for the 9 EMA retest entry test.",
+ "2026-12-11 EMA retest results": "Retest 12 Touch best (+$3,788.56) before the half-day fix; original crossover -$1,079.38.",
+ "2026-12-11 Half-day data correction": "After-hours candles on half days inflated results; switched to option C (trade until the real close).",
+ "2026-12-11 Retest 12 longs vs shorts and data checks": "No version consistently profitable. 12 Touch +$3,352.74; longs-only does not fix it.",
+ "2026-12-11 Drawdowns and market conditions": "Wins on trend days, loses on sideways days, every year (12 Touch +$29,699 trend vs -$16,610 sideways).",
+ "2026-12-12 Trend vs chop filter proposal": "Proposed 4 trend vs chop filters with locked thresholds (approved Dec 13).",
+ "2026-12-13 Trend vs chop filter results": "EMA slope passed on both: 12 Rejection $2,032.52 -> $8,055.50 (DD $4,238 -> $2,610). ADX failed.",
+ "2026-12-14 12 Rejection weaknesses and position sizing": "At $10,000 use 1 contract or 1% risk; fixed 2-3 contracts hit the 30% shutoff in 2021.",
+ "2026-12-15 Midday filter and drawdown pauses": "1A (skip 10-12) best: max DD $2,610 -> $1,742. Pauses passed only on one 2021 stretch; set aside.",
+ "2026-12-15 Scaling into winners": "All 6 scaling-in versions made less than 1 contract. Set aside.",
+ "2026-12-16 Step-up, midday filter and drawdown ladder": "Step-up + 1A: +$14,963, DD $3,976 (3 of 4 targets). Ladder cut profit far more than drawdown.",
+ "2026-12-16 Losing months, 2021 and 2023 breakdown": "1A +42.3R (0.07R per trade); 2022 = 54% of R; best 20 trades = 94% of R.",
+ "2026-12-18 Untested years 2016-2020": "FAILED validation: original -37.6R (PF 0.88), 1 of 5 years up; 1A -41.0R. ~0R after costs over 11 years."
+}

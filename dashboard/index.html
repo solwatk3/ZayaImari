@@ -358,6 +358,7 @@
     <button role="tab" aria-selected="false" data-tab="settings" onclick="showTab('settings')">Settings</button>
     <button role="tab" aria-selected="false" data-tab="history" onclick="showTab('history')">History<span class="pill" id="histPill"></span></button>
     <button role="tab" aria-selected="false" data-tab="compare" onclick="showTab('compare')">Compare</button>
+    <button role="tab" aria-selected="false" data-tab="reports" onclick="showTab('reports')">Reports</button>
   </div>
   <span class="spacer"></span>
   <!-- Which strategy every tab shows -->
@@ -432,6 +433,11 @@
   <section class="tab" id="tab-compare">
     <div id="compareBody"></div>
     <div id="compareResult"></div>
+  </section>
+
+  <!-- ===== Reports tab: every mentor report, including tests that are not dashboard runs ===== -->
+  <section class="tab" id="tab-reports">
+    <div id="reportsBody"></div>
   </section>
 </main>
 
@@ -513,6 +519,7 @@
     });
     document.querySelectorAll('.tab').forEach(function (t) { t.classList.toggle('on', t.id === 'tab-' + name); });
     if (name === 'compare') drawCompareList();
+    if (name === 'reports') drawReports();
   }
 
   // ---------- Header ----------
@@ -2189,6 +2196,41 @@
     };
   }
 
+  // ---------- Reports tab ----------
+
+  // Lists every mentor report folder (newest first) with its headline and an Open PDF button.
+  // Sizing, pause, ladder and breakdown results live only here (they are not dashboard runs).
+  function drawReports() {
+    var box = document.getElementById('reportsBody');
+    box.innerHTML = '<div class="card"><div class="empty">Loading reports...</div></div>';
+    api('reports', {}).then(function (data) {
+      var list = data.reports || [];
+      var html = '<div class="card"><h2>Mentor reports <span class="count">' + list.length + ' total</span></h2>' +
+        '<div class="sub" style="padding:0 18px 10px">Every report in mentor-packages, newest first. Some tests (sizing, pauses, ladder, ' +
+        'breakdowns) were worked out from trade lists, so their results are only in these reports, not in History.</div>';
+      if (!list.length) {
+        box.innerHTML = html + '<div class="empty">No reports yet.</div></div>';
+        return;
+      }
+      html += '<div class="scroll"><table class="cmp-table"><thead><tr><th>Date</th><th>Report</th><th>Result</th><th></th></tr></thead><tbody>' +
+        list.map(function (r, i) {
+          return '<tr><td class="mono" style="white-space:nowrap">' + esc(r.date) + '</td><td><b>' + esc(r.title) + '</b>' +
+            '<div class="sub" style="font-size:12px">' + esc(r.group) + '</div></td><td style="font-size:13px">' +
+            (esc(r.headline) || '<span class="sub">-</span>') + '</td>' +
+            '<td><button onclick="openReport(' + i + ')">Open PDF</button></td></tr>';
+        }).join('') + '</tbody></table></div></div>';
+      box.innerHTML = html;
+      reportList = list;
+    }).catch(function (e) { box.innerHTML = '<div class="card"><div class="empty">' + esc(e.message) + '</div></div>'; });
+  }
+
+  var reportList = [];      // the list drawReports last showed, for the Open PDF buttons
+
+  // Opens one report's PDF on the Mac.
+  function openReport(i) {
+    api('openReport', { pdf: reportList[i].pdf }).catch(function (e) { showMsg('err', e.message); });
+  }
+
   // ---------- History tab ----------
 
   function drawHistory() {
@@ -2248,6 +2290,7 @@
         '" data-var="' + esc(r.variation || '') + '" data-win="' + esc(windowText(r.window)) + '" data-won="' + (made ? 1 : 0) + '">' +
         tick + '<td class="mono" style="white-space:nowrap">' + esc(r.when) +
         '<div class="sub" style="font-size:12px">Dates: ' + esc(windowText(r.window)) + '</div>' + '</td><td>' + (r.variation ? '<div class="var-tag">' + esc(r.variation) + '</div><br>' : '') +
+        (r.backfill ? '<div class="sub" style="font-size:12px">Back-filled: re-run of an earlier test</div>' : '') +
         (esc(r.note) || '<span class="sub">-</span>') + '</td><td>' + changed + '</td><td style="font-size:13px">' + res + write + pkgs + '</td>' + actions + '</tr>';
     });
     document.getElementById('historyBody').innerHTML = html + '</tbody></table></div></div>';

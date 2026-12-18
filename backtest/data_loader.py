@@ -74,7 +74,7 @@ def _download(symbol, start, end, minutes):
     return table[["timestamp", "open", "high", "low", "close", "volume"]]
 
 
-def load_candles(symbol, timeframe_minutes=None, start_date=None):
+def load_candles(symbol, timeframe_minutes=None, start_date=None, end_date=None):
     """
     Return a table of regular-hours candles for one symbol,
     with times converted to Central Time.
@@ -84,7 +84,7 @@ def load_candles(symbol, timeframe_minutes=None, start_date=None):
     """
     minutes = timeframe_minutes or settings.TIMEFRAME_MINUTES
     start = start_date or settings.START_DATE
-    end = _end_date()
+    end = end_date or _end_date()     # end_date given = use that saved range
     os.makedirs(DATA_FOLDER, exist_ok=True)
     cache_file = os.path.join(
         DATA_FOLDER, f"{symbol}_{minutes}min_{start}_to_{end}.csv")

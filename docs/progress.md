@@ -44,6 +44,7 @@ _Last updated: 2026-12-18_
 - [x] Ladder approved and tested; report 2026-12-16 Step-up, midday filter and drawdown ladder: step-up + 1A best (3 of 4 targets), ladder cut profit far more than drawdown (alone $4,986; with 1A $7,393) (2026-12-16)
 - [x] Candid assessment sent to the mentor; breakdown report 2026-12-16 Losing months, 2021 and 2023 breakdown (analysis only, in R and $) (2026-12-16)
 - [x] Mentor approved the 2016-2020 criteria; ran 2016-2020 once, rules unchanged (report 2026-12-18 Untested years 2016-2020): FAILED criteria 1 and 3 (original -37.6R, PF 0.88, 1 of 5 years up; 1A -41.0R), criterion 2 barely passed (max DD 46.3R vs 44.4R). Before costs the original made +21.3R; over all 11 years both end near 0R after costs (2026-12-18)
+- [x] Dashboard back-fill: all 33 EMA Cross variations re-run through the dashboard's own run code (window 2021-01-01 to 2026-11-30; 2016-2020 for the two new untested-years variations), all in History/Compare and packageable, tagged back-filled (not counted as tweaks). New Reports tab lists all 19 mentor reports with headlines (dashboard/reports.json). New DATA_END_DATE setting picks a saved data file (2026-12-10, or 2020-12-31 for 2016-2020). Numbers match the reports; checks 11 of 11 (2026-12-18)
 - [ ] Waiting on the mentor: direction after the failed validation (rework the core entry around costs vs stop size, a different core design, or both). No rule changes until then
 - [ ] Mentor is writing a measurable top-down framework (candlesticks, market structure, price action)
 

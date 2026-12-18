@@ -4,11 +4,20 @@ Newest session at the top. Keep each entry short.
 
 ---
 
+## 2026-12-18 (later)
+- **Dashboard back-fill:** Sol found none of the Dec 8-18 tests were in the dashboard (they ran as scripts). Re-ran all 33 EMA Cross variations through the dashboard's own code (apply_variation -> ema_backtest.py -> add_history), so each is in History with settings, analysis and saved trades, and works in Compare and packaging. History now has 38 runs.
+- **Changes:** `DATA_END_DATE` setting (ema_settings.py; data_loader.load_candles takes end_date; ema_backtest passes it). Every variation now has DATA_END_DATE (2026-12-10; 1-min 2026-12-06; 2016-2020 variations 2020-12-31) so runs never download. New group "Untested years (Dec 18)" with 2 variations. `add_history(..., backfill=True)` marks re-runs; they are not counted as tweaks. New Reports tab (server list_reports / act_reports / act_open_report, `dashboard/reports.json` headlines).
+- **Checks:** every key number matches the reports (e.g. 850 / $8,055.50, 579 / $8,274.04, 2016-2020 684 / -$707.66 and 472 / -$1,400.78); checks.py 11 of 11; page script parses.
+- **Rule from now on:** every backtest is run or recorded through the dashboard (Run several, or the same apply_variation + add_history steps), never only as a script.
+
+---
+
 ## 2026-12-18
 - **Ran the untested years 2016-2020 once**, rules unchanged, 12 Rejection + EMA slope original vs 1A, 1 contract, judged in R against the criteria the mentor approved.
 - **Result: failed.** Original -37.6R over 684 trades (PF 0.88 in R, -$708), 1 of 5 years positive, 39 of 60 losing months, never got back to its April 2016 high. 1A -41.0R (PF 0.81). 1A lowered max DD only slightly (46.3R -> 44.4R).
 - **Why:** before costs the original made +21.3R (PF 1.08); costs took 58.9R. Stops were small in 2016-2017 (median 8-12 pts), so costs ate 10-13% of each trade's risk. 1A made only +1.3R before costs, so it was fitted to 2021-2026. Across all 11 years both end near 0R after costs (original -3.9R, 1A +1.4R); before costs the original makes +79.8R.
 - **Checks:** separate code re-calculated every number (0 differences); all trades inside 2016-2020; checks.py 11 of 11 pass.
+- **Honest reading (added to the report):** the before-costs edge is not proven (t = 1.9, and this version was picked from many). Most of the Dec 8-16 tuning fitted the past. Paper trading cannot prove an edge this small. Suggested: stop tuning this entry; the next idea is written down in full before testing, with a pass bar of about +0.2R per trade after costs.
 - **Start next time with:** the mentor's direction (rework the core entry, a different design, or both). All history is now used; any new design needs forward paper trading.
 
 ---
