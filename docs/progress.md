@@ -1,6 +1,6 @@
 # ZayaImari - Progress
 
-_Last updated: 2026-12-16_
+_Last updated: 2026-12-18_
 
 ## ✅ Done
 - [x] Strategy rules coded (`backtest/strategy.py`): trend, break of structure, zone tap, conservative entry
@@ -43,8 +43,8 @@ _Last updated: 2026-12-16_
 - [ ] Commit and push the scaling-in work and doc updates (CLAUDE.md left out)
 - [x] Ladder approved and tested; report 2026-12-16 Step-up, midday filter and drawdown ladder: step-up + 1A best (3 of 4 targets), ladder cut profit far more than drawdown (alone $4,986; with 1A $7,393) (2026-12-16)
 - [x] Candid assessment sent to the mentor; breakdown report 2026-12-16 Losing months, 2021 and 2023 breakdown (analysis only, in R and $) (2026-12-16)
-- [ ] Waiting on the mentor: decision on the 2016-2020 pass criteria (proposed in R: positive with PF 1.10+ at 1 contract; 1A lowers max DD in R; 3+ of 5 years positive in R; report profit concentration)
-- [ ] Agree validation pass criteria BEFORE running 2016-2020 (untested years)
+- [x] Mentor approved the 2016-2020 criteria; ran 2016-2020 once, rules unchanged (report 2026-12-18 Untested years 2016-2020): FAILED criteria 1 and 3 (original -37.6R, PF 0.88, 1 of 5 years up; 1A -41.0R), criterion 2 barely passed (max DD 46.3R vs 44.4R). Before costs the original made +21.3R; over all 11 years both end near 0R after costs (2026-12-18)
+- [ ] Waiting on the mentor: direction after the failed validation (rework the core entry around costs vs stop size, a different core design, or both). No rule changes until then
 - [ ] Mentor is writing a measurable top-down framework (candlesticks, market structure, price action)
 
 ## ⏭️ Next

@@ -4,6 +4,15 @@ Newest session at the top. Keep each entry short.
 
 ---
 
+## 2026-12-18
+- **Ran the untested years 2016-2020 once**, rules unchanged, 12 Rejection + EMA slope original vs 1A, 1 contract, judged in R against the criteria the mentor approved.
+- **Result: failed.** Original -37.6R over 684 trades (PF 0.88 in R, -$708), 1 of 5 years positive, 39 of 60 losing months, never got back to its April 2016 high. 1A -41.0R (PF 0.81). 1A lowered max DD only slightly (46.3R -> 44.4R).
+- **Why:** before costs the original made +21.3R (PF 1.08); costs took 58.9R. Stops were small in 2016-2017 (median 8-12 pts), so costs ate 10-13% of each trade's risk. 1A made only +1.3R before costs, so it was fitted to 2021-2026. Across all 11 years both end near 0R after costs (original -3.9R, 1A +1.4R); before costs the original makes +79.8R.
+- **Checks:** separate code re-calculated every number (0 differences); all trades inside 2016-2020; checks.py 11 of 11 pass.
+- **Start next time with:** the mentor's direction (rework the core entry, a different design, or both). All history is now used; any new design needs forward paper trading.
+
+---
+
 ## 2026-12-16 (later)
 - **Mentor asked for a candid assessment** and a breakdown of losing months, 2021 and 2023. Sent the assessment (drafted with Sol) and built the breakdown report (analysis only).
 - **Key findings (12 Rejection + EMA slope + 1A, 1 contract, in R = result / dollars risked):** total +42.3R, avg +0.07R per trade. 2022 = 54% of all R; 2021 about 0R (shorts -9.1R, longs +9.1R); 2023 +8.3R (2nd best in R, small in $ because risk per trade was low); 2024 +0.2R despite +$2,112. Best 10 trades = 47% of R, best 20 = 94%. Losing months (28 of 71) = quiet and sideways days with full stops; time of day and direction do not separate them. Daily-trend alignment helped 2021 (-7.7R against) but hurt 2023 (+7.7R against). The 584-day recovery (Sep 2022 to Apr 2024) was a flat +5.6R stretch.

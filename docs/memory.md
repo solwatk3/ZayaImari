@@ -34,6 +34,7 @@ Record important decisions here, with the reason, so future sessions don't redo 
 - 2026-12-15: 2016-2020 QQQ data is the only untested history we have. Use it ONCE, with pass criteria agreed in advance, and do not tune anything on it afterward.
 - 2026-12-16: Drawdown ladder (approved definition) tested and suggested to set aside: it cut profit far more than drawdown. Lead configuration: step-up + 1A. Lesson: this strategy's drops are usually followed by rebounds, so rules that shrink or pause after drops tend to miss the recovery.
 - 2026-12-16: Judge results in R (profit / dollars risked), not only dollars: MNQ price rose, so dollar results flatter recent years. The edge is concentrated (best 20 of 579 trades = 94% of R); judge new filters first by whether they keep the big winners.
+- 2026-12-18: 2016-2020 validation FAILED (original -37.6R, PF 0.88; 1A -41.0R). Raw edge before costs is small (about +0.05R per trade over 11 years) and costs take about the same, most when stops are small. 1A did not carry over. All history is now used: no more tuning on past data; new designs need forward paper trading.
 
 ## Things to remember
 - Code settings are meant to be changed in `backtest/settings.py`, never inside the strategy code
