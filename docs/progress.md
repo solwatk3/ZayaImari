@@ -35,6 +35,7 @@ _Last updated: 2026-12-18_
 - [x] Mentor chose 12 Rejection + EMA slope as the focus; report on its weaknesses (missed winners, 2021, sideways trades) and position sizing (1/2/3 contracts, step-up, risk 1%/2%, minimum balances vs the 30% shutoff) (2026-12-14)
 - [x] MIDDAY_RULE setting built into the EMA backtest (off / skip / stricter_slope / with_day), dashboard dropdown + help text, Midday tests (Dec 15) group, 2 new automatic checks (10 of 10 pass) (2026-12-15)
 - [x] Report: midday filter (1A/1B/1C all pass; 1A skip 10-12 strongest: max DD $2,610 -> $1,742) and drawdown pauses A/B at 10/15/20% (1 contract: 15% A, 10% B, 15% B pass; step-up fails all) (2026-12-15)
+- [x] Return % added next to R (2026-12-18): Compare shows Total return (% of start) and a Year by year return % section (year profit / balance at start of that year); variation rows show net with %; `report_kit.summary_stats` adds `returnPct` and `pct<year>` (start_balance=10000), checked by `recount_summary`
 
 ## 🔄 In Progress
 - [x] Midday work committed and pushed (2026-12-15)

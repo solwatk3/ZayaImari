@@ -689,7 +689,7 @@ def act_variation_stats(body):
             else:
                 start = float((r.get("settings") or {}).get("STARTING_CAPITAL") or starting_capital(st))
                 s_ = compare_stats(trades, start)          # all symbols together
-                variation_stats_cache[key] = {k: s_[k] for k in ("net", "profitFactor", "drawdown", "drawdownPct", "trades", "winRate")}
+                variation_stats_cache[key] = {k: s_[k] for k in ("net", "returnPct", "profitFactor", "drawdown", "drawdownPct", "trades", "winRate")}
         stats = variation_stats_cache[key]
         out[name] = dict(stats, when=r["when"], window=window_label(r), edited="(edited)" in (r.get("variation") or "")) if stats else None
     windows = {v["window"] for v in out.values() if v}
@@ -1146,6 +1146,18 @@ def act_compare_list(body):
     return {"runs": out, "max": COMPARE_MAX}
 
 
+def year_return_pct(trades, start):
+    """Return % for each calendar year: that year's profit divided by the
+    account balance at the start of that year. {"2021": 12.3, ...}"""
+    out, bal = {}, float(start)
+    years = trades["entry_time"].dt.year.astype(str)
+    for y, part in trades.groupby(years, sort=True):
+        p = float(part["profit"].sum())
+        out[y] = round(p / bal * 100, 1) if bal > 0 else None
+        bal += p
+    return out
+
+
 def compare_stats(trades, start):
     """The numbers the Compare table shows, for one symbol's trades."""
     wins = trades[trades["profit"] > 0]
@@ -1162,6 +1174,8 @@ def compare_stats(trades, start):
         "gross": round(float(trades["gross_profit"].sum()), 2) if "gross_profit" in trades else None,
         "costs": round(float(trades["commission"].sum() + trades["slippage_cost"].sum()), 2) if has_costs else None,
         "net": round(float(trades["profit"].sum()), 2),
+        # Net profit as a % of the starting balance.
+        "returnPct": round(float(trades["profit"].sum()) / start * 100, 1) if start else None,
         "winRate": round(len(wins) / len(trades) * 100, 1),
         "profitFactor": round(float(gross_win / gross_loss), 2) if gross_loss > 0 else None,
         "avgWin": round(avg_win, 2),
@@ -1176,6 +1190,7 @@ def compare_stats(trades, start):
                     if "exit_reason" in trades else {}),
         "curve": profit_curve(trades),
         **extra_stats(trades),
+        "byYearPct": year_return_pct(trades, start),
     }
 
 
@@ -1344,6 +1359,7 @@ def act_compare(body):
 # whether higher ("high") or lower ("low") is better. Matches the Compare tab.
 COMPARE_ROWS = [
     ("Net profit after costs", "net", "money", "high"),
+    ("Total return (% of start)", "returnPct", "pct", "high"),
     ("Profit before costs", "gross", "money", "high"),
     ("Commissions + slippage", "costs", "money", "low"),
     ("Win rate", "winRate", "pct", "high"),
@@ -1397,6 +1413,14 @@ def compare_rows_for(cols):
             for c in cols:
                 c["stats"]["year" + y] = (c["stats"].get("byYear") or {}).get(y)
             rows.append((y, "year" + y, "money", "high"))
+    # Same years as return %: profit / balance at the start of that year.
+    pyears = sorted({y for c in cols for y in (c["stats"].get("byYearPct") or {})})
+    if pyears:
+        rows.append(("Year by year (return % of balance at start of year)",))
+        for y in pyears:
+            for c in cols:
+                c["stats"]["yearPct" + y] = (c["stats"].get("byYearPct") or {}).get(y)
+            rows.append((y + " %", "yearPct" + y, "pct", "high"))
     return rows
 
 

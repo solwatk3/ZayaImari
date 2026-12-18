@@ -117,9 +117,10 @@ def _pf(values):
     return values[values > 0].sum() / neg if neg else None
 
 
-def summary_stats(name, t, years):
+def summary_stats(name, t, years, start_balance=10000):
     """The standard summary of one version, judged in R. years = the calendar
-    years to report one by one (for example range(2016, 2021))."""
+    years to report one by one (for example range(2016, 2021)). start_balance = the
+    starting balance, used for the return % numbers (returnPct, pct<year>)."""
     cr = t.R.cumsum()
     pk = cr.cummax().clip(lower=0)
     dd = pk - cr
@@ -138,9 +139,14 @@ def summary_stats(name, t, years):
     mon = t.groupby("month").R.sum()
     best = t.R.sort_values(ascending=False)
     total = t.R.sum()
+    # Return % per year: that year's profit / balance at the start of that year.
+    usd_yr = t.groupby("year").profit.sum().reindex(years, fill_value=0)
+    bal_before = start_balance + usd_yr.cumsum() - usd_yr
+    pct_yr = usd_yr / bal_before * 100
     return dict(version=name, trades=len(t), totalR=round(total, 2), avgR=round(t.R.mean(), 4),
                 pfR=round(_pf(t.R), 3), pfDollars=round(_pf(t.profit), 3),
                 winRate=round((t.R > 0).mean() * 100, 1), maxDDR=round(dd.max(), 2), dollars1c=round(t.profit.sum(), 2),
+                returnPct=round(t.profit.sum() / start_balance * 100, 1),
                 profitableYearsR=int((yr > 0).sum()), bestYear=int(yr.idxmax()), bestYearR=round(yr.max(), 2),
                 bestYearShare=round(yr.max() / total * 100, 1) if total > 0 else None,
                 best10R=round(best.head(10).sum(), 2), best20R=round(best.head(20).sum(), 2),
@@ -150,7 +156,8 @@ def summary_stats(name, t, years):
                 fullStop=round(t.exit_reason.str.startswith("initial").mean() * 100, 1),
                 longR=round(t[t.side == "long"].R.sum(), 2), shortR=round(t[t.side == "short"].R.sum(), 2),
                 **{f"R{y}": round(float(yr[y]), 2) for y in years},
-                **{f"usd{y}": round(float(t[t.year == y].profit.sum()), 2) for y in years})
+                **{f"usd{y}": round(float(t[t.year == y].profit.sum()), 2) for y in years},
+                **{f"pct{y}": round(float(pct_yr[y]), 1) for y in years})
 
 
 def cost_stats(t):
@@ -414,12 +421,13 @@ class Report:
         self.checks.append((label, ok, f"shown {shown}, recount {actual}"))
         return ok
 
-    def recount_summary(self, summary, trade_files):
+    def recount_summary(self, summary, trade_files, start_balance=10000):
         """Re-counts the main numbers of a summary table straight from the raw
         trade files with plain loops (no pandas), so a mistake in the analysis
         code shows up here. summary: the summary table (indexed by version, as
         made by summary_stats); trade_files: {version: trades csv path}.
-        Checks trades, totalR, pfR, maxDDR, dollars1c, profitableYearsR and every R<year>."""
+        Checks trades, totalR, pfR, maxDDR, dollars1c, profitableYearsR and every R<year>,
+        plus returnPct and every pct<year> when the summary has them (start_balance = starting balance)."""
         years = [c[1:] for c in summary.columns if c[:1] == "R" and c[1:].isdigit()]
         for version, path in trade_files.items():
             rows = list(csv.DictReader(open(os.path.expanduser(str(path)))))
@@ -437,9 +445,19 @@ class Report:
                         pfR=sum(x for x in R if x > 0) / -sum(x for x in R if x < 0),
                         profitableYearsR=sum(by_year.get(y, 0) > 0 for y in years),
                         **{f"R{y}": by_year.get(y, 0) for y in years})
+            if "returnPct" in summary.columns:
+                usd = {}
+                for r in rows:
+                    usd[r["entry_time"][:4]] = usd.get(r["entry_time"][:4], 0) + float(r["profit"])
+                bal = start_balance
+                for y in years:
+                    mine[f"pct{y}"] = usd.get(y, 0) / bal * 100
+                    bal += usd.get(y, 0)
+                mine["returnPct"] = mine["dollars1c"] / start_balance * 100
             row = summary.loc[version]
             for key, val in mine.items():
-                self.check(f"{version}: {key}", row[key], val, 0.0015 if key == "pfR" else 0.011)
+                self.check(f"{version}: {key}", row[key], val,
+                           0.0015 if key == "pfR" else 0.051 if key.startswith(("pct", "returnPct")) else 0.011)
 
     def check_text(self, snippets):
         """Checks that each number written by hand in the wording (for example

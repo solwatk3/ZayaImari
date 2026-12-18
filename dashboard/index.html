@@ -1846,7 +1846,7 @@
     var s = vbStats ? vbStats.stats[n] : undefined;
     var run = s === undefined ? 'Loading latest run...' : s === null ? 'Not run yet (or its trades were not saved)'
       : 'Last run ' + niceDate(s.when) + ' (dates: ' + s.window + '): <b style="color:' + (s.net > 0 ? 'var(--green)' : 'var(--red)') + '">' +
-        money(s.net) + '</b> &middot; PF ' + (s.profitFactor == null ? '-' : s.profitFactor.toFixed(2)) + ' &middot; drawdown ' +
+        money(s.net) + (s.returnPct == null ? '' : ' (' + (s.returnPct > 0 ? '+' : '') + s.returnPct.toFixed(1) + '%)') + '</b> &middot; PF ' + (s.profitFactor == null ? '-' : s.profitFactor.toFixed(2)) + ' &middot; drawdown ' +
         money(s.drawdown) + ' (' + s.drawdownPct.toFixed(0) + '%) &middot; ' + s.trades.toLocaleString('en-US') + ' trades' + (s.edited ? ' (settings were edited)' : '');
     return '<div class="vb-row' + (arch ? ' archived' : '') + '"><div class="vb-name"><b>' + esc(n) + '</b>' +
       (active ? '<span class="vb-active">active</span>' : '') + (arch ? ' <span class="sub">(archived)</span>' : '') +
@@ -2063,6 +2063,7 @@
   // whether higher or lower is better, and whether it is in dollars.
   var CMP_ROWS = [
     ['Net profit after costs', 'net', 'money', 'high', true],
+    ['Total return (% of start)', 'returnPct', 'pct', 'high', true],
     ['Profit before costs', 'gross', 'money', 'high', true],
     ['Commissions + slippage', 'costs', 'money', 'low', true],
     ['Win rate', 'winRate', 'pct', 'high', false],
@@ -2112,6 +2113,17 @@
       ys.forEach(function (y) {
         cols.forEach(function (c) { c.stats['year' + y] = (c.stats.byYear || {})[y] != null ? c.stats.byYear[y] : null; });
         rows.push([y, 'year' + y, 'money', 'high', true]);
+      });
+    }
+    // Same years as return %: profit / balance at the start of that year.
+    var pyears = {};
+    cols.forEach(function (c) { Object.keys(c.stats.byYearPct || {}).forEach(function (y) { pyears[y] = 1; }); });
+    var pys = Object.keys(pyears).sort();
+    if (pys.length) {
+      rows.push(['Year by year (return % of balance at start of year)']);
+      pys.forEach(function (y) {
+        cols.forEach(function (c) { c.stats['yearPct' + y] = (c.stats.byYearPct || {})[y] != null ? c.stats.byYearPct[y] : null; });
+        rows.push([y + ' %', 'yearPct' + y, 'pct', 'high', true]);
       });
     }
     return rows;
