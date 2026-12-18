@@ -26,8 +26,8 @@
     /* Chart colors, one per symbol, checked to be color-blind safe on white. */
     --series-1: #A8841A;  /* deep gold */
     --series-2: #4A4E8C;  /* indigo */
-    --series-3: #1F8A70;  /* teal */
-    --series-4: #C0503A;  /* brick */
+    --series-3: #3D8FD1;  /* sky blue (not green: green means profit) */
+    --series-4: #555555;  /* charcoal (not red: red means loss) */
   }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, 'Inter', sans-serif; background: var(--bg); color: var(--dark); font-size: 15px; }
@@ -53,7 +53,7 @@
   nav .tabs button.on { color: var(--gold); border-bottom-color: var(--gold); font-weight: 600; }
   nav .pill { display: inline-block; min-width: 20px; text-align: center; background: #333; color: var(--light);
         border-radius: 999px; padding: 1px 7px; font-size: 12px; font-weight: 600; margin-left: 6px; }
-  nav .pill.hot { background: var(--red); }
+  nav .pill.hot { background: #D99A00; }   /* amber warning, red is kept for losses */
   /* Narrow windows (phone-size): tighter spacing, and the tabs scroll
      sideways instead of getting cut off. */
   @media (max-width: 700px) {
@@ -188,6 +188,28 @@
   td.run-actions button { margin-left: 6px; }
   .pkg-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; }
   .pkg-row span { flex: 1; }
+  /* History: one slim line per run; click it to open the details underneath. */
+  tr.hrow { cursor: pointer; }
+  tr.hrow td { padding: 8px 12px; }
+  tr.hrow:hover td, tr.hrow.open td { background: #FCFBF9; }
+  tr.hrow.open td { border-bottom-color: transparent; }
+  .chev { color: var(--gold); display: inline-block; transition: transform .15s; font-size: 12px; }
+  tr.hrow.open .chev { transform: rotate(90deg); }
+  .h-when { white-space: nowrap; font-size: 13.5px; font-weight: 600; }
+  .h-when .sub { font-weight: normal; margin-left: 16px; }
+  .h-res { font-size: 13px; font-variant-numeric: tabular-nums; line-height: 1.45; }
+  .h-verdict .verdict-link { padding: 0; align-items: flex-start; }
+  .h-verdict .verdict-link .dot { margin-top: 5px; }
+  .h-res { white-space: normal; }
+  table.htable { table-layout: fixed; }
+  .clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .h-name .rname { font-weight: 600; font-size: 13.5px; line-height: 1.35; }
+  .hist-filters select { width: auto; max-width: 300px; }
+  tr.hrow.docked td:first-child, tr.hrow.docked + tr.hdetail td:first-child { box-shadow: inset 4px 0 0 var(--gold); }
+  tr.hrow.docked td.h-when .sub::after { content: "Moved up to compare"; display: block; color: #8A6D0B; font-weight: 600; }
+  tr.hdetail td { background: #FCFBF9; padding: 4px 18px 16px 46px; }
+  .hd-grid { display: grid; grid-template-columns: 110px 1fr; gap: 8px 14px; font-size: 13px; line-height: 1.5; }
+  .hd-grid > b { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; padding-top: 2px; }
 
   /* ---------- Written analysis: verdict banner + top 3 takeaways ---------- */
   .an { margin-bottom: 24px; }
@@ -225,6 +247,31 @@
   .verdict-link { border: none; background: none; padding: 4px 0 0; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--dark); text-align: left; }
   .verdict-link .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
   .verdict-link:hover span:last-child { text-decoration: underline; }
+
+  /* ---------- Reports tab: one card per report, grouped by month ---------- */
+  .rep-list { padding: 4px 18px 18px; }
+  .rep-filters { padding: 10px 18px; margin: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); gap: 10px; flex-wrap: wrap; align-items: center; }
+  .rep-filters input[type=search] { width: 360px; }
+  .rep-filters select { width: auto; }
+  .rf-dates { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; }
+  .rf-dates input { width: auto; }
+  details.rep-month-box > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+  details.rep-month-box > summary::-webkit-details-marker { display: none; }
+  details.rep-month-box > summary::before { content: "\25B8"; color: var(--gold); display: inline-block; transition: transform .15s; font-size: 13px; }
+  details.rep-month-box[open] > summary::before { transform: rotate(90deg); }
+  details.rep-month-box > summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .rep-month { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; margin: 16px 0 8px; }
+  .rep-month .count { text-transform: none; letter-spacing: 0; font-weight: normal; }
+  .rep-item { display: grid; grid-template-columns: 64px 1fr auto; gap: 16px; align-items: start; padding: 14px 16px; margin-bottom: 8px;
+              border: 1px solid var(--line); border-radius: 12px; background: var(--light); }
+  .rep-item:hover { border-color: #D8CFC0; }
+  .rep-date { text-align: center; border-right: 1px solid var(--line); padding-right: 12px; }
+  .rep-date b { display: block; font-size: 22px; line-height: 1.1; }
+  .rep-date span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .rep-title { font-weight: 700; font-size: 15.5px; margin-bottom: 4px; }
+  .rep-group { font-weight: normal; font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; margin-left: 6px; vertical-align: 2px; white-space: nowrap; }
+  .rep-head { font-size: 14px; line-height: 1.5; color: #3A3630; }
+  .rep-act { padding-top: 2px; }
 
   /* ---------- Overfitting warning ---------- */
   .warnbox { background: #FFF4E0; border: 1px solid #F0D49A; border-radius: 10px; padding: 12px 16px; margin-bottom: 18px; line-height: 1.5; }
@@ -289,7 +336,7 @@
   .cmp-table td, .cmp-table th { text-align: right; white-space: nowrap; }
   .cmp-table td:first-child, .cmp-table th:first-child { text-align: left; width: 1%; }   /* labels only as wide as their text */
   .cmp-table th { vertical-align: bottom; font-weight: normal; white-space: normal; min-width: 120px; max-width: 200px; }
-  .cmp-table td.best { color: var(--green); font-weight: 700; }
+  .cmp-table td.best { color: #8A6D0B; font-weight: 700; }   /* gold: best in the row, not profit */
 
   /* ---------- Job progress (backtest run, GitHub save) ---------- */
   .job { background: var(--light); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 18px; }
@@ -520,6 +567,8 @@
     document.querySelectorAll('.tab').forEach(function (t) { t.classList.toggle('on', t.id === 'tab-' + name); });
     if (name === 'compare') drawCompareList();
     if (name === 'reports') drawReports();
+    // Remembered for this browser tab only, so a refresh lands back here.
+    try { sessionStorage.setItem('zayaTab', name); } catch (e) { /* not remembered, that is fine */ }
   }
 
   // ---------- Header ----------
@@ -791,7 +840,8 @@
   }
 
   // Colors for won / lost (checked to be color-blind safe as a pair).
-  var WON = '#1F8A70', LOST = '#C0503A', EVEN = '#9A958C';
+  // Same green and red as the rest of the page: green = profit, red = loss.
+  var WON = '#1E7B45', LOST = '#B3261E', EVEN = '#9A958C';
 
   // Draws a dashed "Break even" line at $0 on the money charts.
   var zeroLine = {
@@ -1069,7 +1119,9 @@
   }
 
   // Colors for the lines on the EMA chart.
-  var LINE_COLORS = { ema_fast: '#A8841A', ema_mid: '#4A4E8C', ema_slow: '#6B6B6B', vwap: '#B5527A' };
+  // Indicator lines: blue, orange, purple, black dashed VWAP (never green or red, those mean profit and loss).
+  var LINE_COLORS = { ema_fast: '#1F6FEB', ema_mid: '#E08A00', ema_slow: '#7A3CC2', vwap: '#111111' };
+  var LINE_WIDTHS = { ema_fast: 1.6, ema_mid: 2, ema_slow: 2.4, vwap: 1.6 };   // slower line = thicker
   var LINE_NAMES = { ema_fast: '9 EMA', ema_mid: '21 EMA', ema_slow: '50 EMA', vwap: 'VWAP' };
 
   // strat (optional): the trade's strategy, when it is not the one on screen (comparison packages).
@@ -1108,6 +1160,7 @@
         Object.keys(lines).map(function (k) { return '<span>' + line(LINE_COLORS[k], k === 'vwap') + LINE_NAMES[k] + '</span>'; }).join('') +
         (isEma && t.swingPrice != null ? '<span>&#9650; Swing ' + t.swingPrice.toFixed(2) + ' at ' + esc(t.swingTime) + '</span>' : '') +
         '<span>&#9670; Exit ' + t.exitPrice.toFixed(2) + ' at ' + esc(t.exit) + '</span>' +
+        '<span><i class="band" style="background:rgba(201,162,39,0.25)"></i>In the trade</span>' +
       '</div>' +
       '<div class="buttons"><button id="tcStar">' + (t.star ? '&#9733; Starred' : '&#9734; Star for mentor') + '</button>' +
       '<button class="primary" onclick="closeDialog()">Close</button></div>', true);
@@ -1153,8 +1206,16 @@
     var marks = {
       id: 'tradeMarks',
       beforeDatasetsDraw: function (chart) {
-        if (!hasZone) return;
         var a = chart.chartArea, y = chart.scales.y, x = chart.scales.x, ctx = chart.ctx;
+        // Light gold shading for the time the trade was open.
+        var e0 = labels.indexOf(t.entry.slice(11)), e1 = labels.indexOf(t.exit);
+        if (e0 >= 0) {
+          // Half a candle wider on each side, so a trade that opens and closes on one candle still shows.
+          var half = labels.length > 1 ? (x.getPixelForValue(1) - x.getPixelForValue(0)) / 2 : 4;
+          var sx0 = x.getPixelForValue(e0) - half, sx1 = e1 >= 0 ? x.getPixelForValue(e1) + half : a.right;
+          ctx.save(); ctx.fillStyle = 'rgba(201,162,39,0.10)'; ctx.fillRect(sx0, a.top, sx1 - sx0, a.bottom - a.top); ctx.restore();
+        }
+        if (!hasZone) return;
         // Zone band, from the left edge up to the exit.
         var xEnd = x.getPixelForValue(Math.max(0, labels.indexOf(t.exit)));
         if (labels.indexOf(t.exit) < 0) xEnd = a.right;
@@ -1172,12 +1233,32 @@
           var py = y.getPixelForValue(price);
           ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.setLineDash(dash ? [6, 4] : []);
           ctx.beginPath(); ctx.moveTo(a.left, py); ctx.lineTo(a.right, py); ctx.stroke();
-          ctx.setLineDash([]); ctx.fillStyle = color; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-          ctx.fillText(text, a.right + 6, py);
+          ctx.setLineDash([]); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+          var label = text + ' ' + price.toFixed(2), w = ctx.measureText(label).width;
+          ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fillRect(a.left + 2, py - 8, w + 8, 16);
+          ctx.fillStyle = color; ctx.fillText(label, a.left + 6, py);
         }
-        level(t.stopPrice, LOST, true, 'Stop');
+        level(t.stopPrice, LOST, true, isEma ? 'Starting stop' : 'Stop');
         if (t.target1 != null) { level(t.target1, WON, true, isEma ? '+1R' : 'Target 1'); level(t.target2, WON, true, isEma ? '+2R' : 'Target 2'); }
         level(t.entryPrice, '#111111', false, 'Entry');
+        // Indicator name tags at the right end of each line, pushed apart so they never overlap.
+        var tags = Object.keys(lines).map(function (k) {
+          var v = null; lines[k].forEach(function (n) { if (n != null) v = n; });
+          return v == null ? null : { k: k, y: y.getPixelForValue(v) };
+        }).filter(Boolean).sort(function (p, q) { return p.y - q.y; });
+        var lastY = -1e9;
+        tags.forEach(function (g) {
+          var ty = Math.max(g.y, lastY + 18); lastY = ty;
+          ctx.font = '700 11px -apple-system, sans-serif';
+          var name = LINE_NAMES[g.k], w = ctx.measureText(name).width;
+          ctx.strokeStyle = LINE_COLORS[g.k]; ctx.lineWidth = 1; ctx.setLineDash([]);
+          ctx.beginPath(); ctx.moveTo(a.right, g.y); ctx.lineTo(a.right + 6, ty); ctx.stroke();
+          ctx.fillStyle = LINE_COLORS[g.k]; ctx.beginPath();
+          if (ctx.roundRect) ctx.roundRect(a.right + 6, ty - 8, w + 10, 16, 4); else ctx.rect(a.right + 6, ty - 8, w + 10, 16);
+          ctx.fill();
+          ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(name, a.right + 11, ty);
+        });
+        ctx.font = '600 11px -apple-system, sans-serif';
         // Entry and exit markers: a dot at the price, with the word above it.
         function marker(time, price, text, fill) {
           var i = labels.indexOf(time);
@@ -1186,11 +1267,16 @@
           ctx.fillStyle = fill; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.moveTo(px, py - 7); ctx.lineTo(px + 7, py); ctx.lineTo(px, py + 7); ctx.lineTo(px - 7, py); ctx.closePath();
           ctx.fill(); ctx.stroke();
-          ctx.fillStyle = '#111111'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-          ctx.fillText(text, px, py - 10);
+          ctx.fillStyle = text === 'Entry' ? '#111111' : (t.profit > 0 ? WON : LOST); ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+          ctx.font = '700 11px -apple-system, sans-serif';
+          // White tag behind the word so it reads over lines and candles.
+          var tw = ctx.measureText(text).width, keep = ctx.fillStyle;
+          ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillRect(px - tw / 2 - 4, py - 25, tw + 8, 15);
+          ctx.fillStyle = keep; ctx.fillText(text, px, py - 10);
+          ctx.font = '600 11px -apple-system, sans-serif';
         }
         marker(t.entry.slice(11), t.entryPrice, 'Entry', '#C9A227');
-        marker(t.exit, t.exitPrice, 'Exit', '#111111');
+        marker(t.exit, t.exitPrice, 'Exit ' + signed(t.r) + 'R', '#111111');
         // The swing the starting stop came from: a small triangle under (or over) it.
         if (isEma && t.swingPrice != null) {
           var si = labels.indexOf(t.swingTime);
@@ -1211,7 +1297,7 @@
     };
 
     var o = baseOptions();
-    o.layout = { padding: { right: 62, top: 10 } };
+    o.layout = { padding: { right: (isEma ? 72 : 10), top: 10 } };
     o.scales.x.stacked = false;
     o.scales.x.ticks.maxTicksLimit = 14;
     o.scales.y.min = lo - pad;
@@ -1235,13 +1321,13 @@
       type: 'bar',
       data: { labels: labels, datasets: [
         // Thin line from low to high (the wick).
-        { data: candles.map(function (c) { return [c[3], c[2]]; }), backgroundColor: '#6B6B6B', barThickness: 1.5, grouped: false },
+        { data: candles.map(function (c) { return [c[3], c[2]]; }), backgroundColor: 'rgba(107,107,107,0.55)', barThickness: 1.5, grouped: false },
         // Thick part from open to close (the body). Green = closed higher.
         { data: candles.map(function (c) { var a = Math.min(c[1], c[4]), b = Math.max(c[1], c[4]); return [a, b === a ? a + 0.005 : b]; }),
-          backgroundColor: up.map(function (u) { return u ? WON : LOST; }), barPercentage: 0.75, categoryPercentage: 1, grouped: false }
+          backgroundColor: up.map(function (u) { return u ? 'rgba(30,123,69,0.6)' : 'rgba(179,38,30,0.6)'; }), barPercentage: 0.75, categoryPercentage: 1, grouped: false }
       ].concat(Object.keys(lines).map(function (k) {
         // EMA and VWAP lines drawn over the candles.
-        return { type: 'line', data: lines[k], borderColor: LINE_COLORS[k], borderWidth: 1.5, borderDash: k === 'vwap' ? [5, 3] : [],
+        return { type: 'line', data: lines[k], borderColor: LINE_COLORS[k], borderWidth: LINE_WIDTHS[k], borderDash: k === 'vwap' ? [5, 3] : [],
           pointRadius: 0, pointHoverRadius: 0, spanGaps: true };
       })).concat(stopPath ? [{ type: 'line', data: stopPath, borderColor: LOST, borderWidth: 2, stepped: 'before', pointRadius: 0, pointHoverRadius: 0 }] : []) },
       options: o, plugins: [marks]
@@ -2205,6 +2291,7 @@
     box.innerHTML = '<div class="card"><div class="empty">Loading reports...</div></div>';
     api('reports', {}).then(function (data) {
       var list = data.reports || [];
+      reportList = list;
       var html = '<div class="card"><h2>Mentor reports <span class="count">' + list.length + ' total</span></h2>' +
         '<div class="sub" style="padding:0 18px 10px">Every report in mentor-packages, newest first. Some tests (sizing, pauses, ladder, ' +
         'breakdowns) were worked out from trade lists, so their results are only in these reports, not in History.</div>';
@@ -2212,19 +2299,108 @@
         box.innerHTML = html + '<div class="empty">No reports yet.</div></div>';
         return;
       }
-      html += '<div class="scroll"><table class="cmp-table"><thead><tr><th>Date</th><th>Report</th><th>Result</th><th></th></tr></thead><tbody>' +
-        list.map(function (r, i) {
-          return '<tr><td class="mono" style="white-space:nowrap">' + esc(r.date) + '</td><td><b>' + esc(r.title) + '</b>' +
-            '<div class="sub" style="font-size:12px">' + esc(r.group) + '</div></td><td style="font-size:13px">' +
-            (esc(r.headline) || '<span class="sub">-</span>') + '</td>' +
-            '<td><button onclick="openReport(' + i + ')">Open PDF</button></td></tr>';
-        }).join('') + '</tbody></table></div></div>';
+      // Search and date filters (drawn once, so typing never loses its place), then the list.
+      var f = repFilter, opt = function (v, t) { return '<option value="' + v + '"' + (f.when === v ? ' selected' : '') + '>' + t + '</option>'; };
+      html += '<div class="bar rep-filters">' +
+        '<input type="search" id="rfText" placeholder="Search titles, results or dates" title="Try words like ladder, or dates like Dec 16 or Wed" value="' + esc(f.text) + '" oninput="setRepFilter()">' +
+        '<select id="rfWhen" onchange="setRepFilter()">' + opt('', 'Any date') + opt('today', 'Today') + opt('thisweek', 'This week (Mon-Sun)') +
+          opt('lastweek', 'Last week') + opt('last7', 'Last 7 days') + opt('last30', 'Last 30 days') + opt('thismonth', 'This month') +
+          opt('day', 'One day...') + opt('range', 'Date range...') + '</select>' +
+        '<span id="rfDay" class="rf-dates"><input type="date" id="rfOn" value="' + esc(f.on) + '" onchange="setRepFilter()"></span>' +
+        '<span id="rfRange" class="rf-dates"><input type="date" id="rfFrom" value="' + esc(f.from) + '" onchange="setRepFilter()"> to ' +
+          '<input type="date" id="rfTo" value="' + esc(f.to) + '" onchange="setRepFilter()"></span>' +
+        '<button class="small" id="rfClear" onclick="clearRepFilter()">Clear</button>' +
+        '<span class="sub" id="rfCount"></span></div>' +
+        '<div class="rep-list" id="repItems"></div></div>';
       box.innerHTML = html;
-      reportList = list;
+      renderReportItems();
     }).catch(function (e) { box.innerHTML = '<div class="card"><div class="empty">' + esc(e.message) + '</div></div>'; });
   }
 
   var reportList = [];      // the list drawReports last showed, for the Open PDF buttons
+  // Reports filters and which months are open (kept while you switch tabs, not between visits).
+  var repFilter = { text: '', when: '', on: '', from: '', to: '' };
+  var repOpenMonths = null;  // month name -> true when open; null = only the newest month open
+
+  function setRepFilter() {
+    repFilter = { text: document.getElementById('rfText').value, when: document.getElementById('rfWhen').value,
+                  on: document.getElementById('rfOn').value, from: document.getElementById('rfFrom').value, to: document.getElementById('rfTo').value };
+    renderReportItems();
+  }
+
+  function clearRepFilter() {
+    repFilter = { text: '', when: '', on: '', from: '', to: '' };
+    ['rfText', 'rfWhen', 'rfOn', 'rfFrom', 'rfTo'].forEach(function (id) { document.getElementById(id).value = ''; });
+    renderReportItems();
+  }
+
+  // A date as "YYYY-MM-DD" (local time), for comparing with report dates.
+  function isoDay(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+
+  // The first and last day the date filter allows, as "YYYY-MM-DD" (null = no limit). Weeks run Monday to Sunday.
+  function repDateLimits(f) {
+    var now = new Date(), day = function (n) { var d = new Date(now); d.setDate(d.getDate() + n); return isoDay(d); };
+    var monday = -((now.getDay() + 6) % 7);   // days back to this week's Monday
+    switch (f.when) {
+      case 'today': return [day(0), day(0)];
+      case 'thisweek': return [day(monday), day(monday + 6)];
+      case 'lastweek': return [day(monday - 7), day(monday - 1)];
+      case 'last7': return [day(-6), day(0)];
+      case 'last30': return [day(-29), day(0)];
+      case 'thismonth': return [isoDay(new Date(now.getFullYear(), now.getMonth(), 1)), isoDay(new Date(now.getFullYear(), now.getMonth() + 1, 0))];
+      case 'day': return f.on ? [f.on, f.on] : [null, null];
+      case 'range': return [f.from || null, f.to || null];
+      default: return [null, null];
+    }
+  }
+
+  // Draws the report cards that match the filters, in collapsible month sections.
+  function renderReportItems() {
+    var f = repFilter, lim = repDateLimits(f), filtering = !!(f.text.trim() || f.when);
+    document.getElementById('rfDay').style.display = f.when === 'day' ? '' : 'none';
+    document.getElementById('rfRange').style.display = f.when === 'range' ? '' : 'none';
+    document.getElementById('rfClear').style.display = filtering ? '' : 'none';
+    var phrase = f.text.trim().toLowerCase().replace(/\s+/g, ' '), words = phrase.split(' ').filter(Boolean);
+    // Searchable text: title, result, strategy, and the date written several ways ("Dec 16", "Wed", "December").
+    var textOf = function (r) {
+      var iso = String(r.date).slice(0, 10), d = new Date(iso + 'T12:00:00'), ok = !isNaN(d);
+      return [r.title, r.headline, r.group, iso, ok ? d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) : '',
+              ok ? d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : ''].join(' ').toLowerCase().replace(/,/g, '');
+    };
+    // If the whole phrase appears somewhere (like "dec 16"), show only those; otherwise every word must appear somewhere.
+    var byPhrase = phrase && reportList.some(function (r) { return textOf(r).indexOf(phrase) >= 0; });
+    var months = [], byMonth = {};
+    reportList.forEach(function (r, i) {
+      var iso = String(r.date).slice(0, 10), d = new Date(iso + 'T12:00:00'), ok = !isNaN(d), text = textOf(r);
+      if (byPhrase ? text.indexOf(phrase) < 0 : !words.every(function (w) { return text.indexOf(w) >= 0; })) return;
+      if ((lim[0] && iso < lim[0]) || (lim[1] && iso > lim[1])) return;
+      var m = ok ? d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : 'No date';
+      if (!byMonth[m]) { byMonth[m] = []; months.push(m); }
+      byMonth[m].push(
+        '<div class="rep-item">' +
+        '<div class="rep-date">' + (ok ? '<b>' + d.getDate() + '</b><span>' + esc(d.toLocaleDateString('en-US', { weekday: 'short' })) + '</span>' : esc(r.date)) + '</div>' +
+        '<div class="rep-main"><div class="rep-title">' + esc(r.title) + ' <span class="rep-group">' + esc(r.group) + '</span></div>' +
+        '<div class="rep-head">' + (esc(r.headline) || '<span class="sub">No headline yet</span>') + '</div></div>' +
+        '<div class="rep-act"><button class="small" onclick="openReport(' + i + ')">Open PDF</button></div></div>');
+    });
+    var shown = months.reduce(function (n, m) { return n + byMonth[m].length; }, 0);
+    document.getElementById('rfCount').textContent = filtering ? 'Showing ' + shown + ' of ' + reportList.length : '';
+    // Months: the newest is open to start; while filtering, every month with a match is open.
+    if (!repOpenMonths) { repOpenMonths = {}; if (months.length) repOpenMonths[months[0]] = true; }
+    document.getElementById('repItems').innerHTML = !months.length ? '<div class="empty">No reports match. Try other words or dates.</div>' :
+      months.map(function (m) {
+        var open = filtering || repOpenMonths[m];
+        return '<details class="rep-month-box"' + (open ? ' open' : '') + ' ontoggle="repMonthToggled(this)" data-month="' + esc(m) + '">' +
+          '<summary class="rep-month">' + esc(m) + ' <span class="count">' + byMonth[m].length + ' report' + (byMonth[m].length === 1 ? '' : 's') + '</span></summary>' +
+          byMonth[m].join('') + '</details>';
+      }).join('');
+  }
+
+  // Remembers which months are open (not while a filter is on, since then every match is shown).
+  function repMonthToggled(el) {
+    if (repFilter.text.trim() || repFilter.when) return;
+    repOpenMonths[el.dataset.month] = el.open;
+  }
 
   // Opens one report's PDF on the Mac.
   function openReport(i) {
@@ -2235,6 +2411,7 @@
 
   function drawHistory() {
     var h = D.history;
+    histGroup = null;
     var html = tweakWarningHtml() + '<div class="card"><h2>Every backtest run <span class="count">' + h.runs.length + ' total &middot; ' +
       h.runsThisWeek + ' in the last 7 days (' + h.tweaksThisWeek + ' with setting changes)</span></h2>';
     if (!h.runs.length) {
@@ -2256,45 +2433,160 @@
       '<select id="hfWin" onchange="setHistFilter()"><option value="">Any test dates</option>' + wins.map(function (v) { return opt(v, histFilter.window); }).join('') + '</select>' +
       '<label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="hfWon" onchange="setHistFilter()"' + (histFilter.won ? ' checked' : '') + '> Made money only</label>' +
       '<span class="sub" id="hfCount"></span></div>';
-    html += '<div class="scroll"><table><thead><tr><th></th><th>When</th><th>Why</th><th>What changed</th><th>Results</th><th></th></tr></thead><tbody>';
+    html += '<div class="scroll"><table class="htable"><colgroup><col style="width:44px"><col style="width:160px"><col><col style="width:250px">' +
+      '<col style="width:220px"><col style="width:128px"></colgroup>' +
+      '<thead><tr><th></th><th>When</th><th>Run</th><th>Results</th><th>Verdict</th><th></th></tr></thead><tbody>';
     h.runs.forEach(function (r, i) {
-      var changed = Object.keys(r.changed || {}).map(function (k) {
-        return '<span class="chg">' + esc(k) + ': ' + esc(fmt(r.changed[k][0])) + ' &rarr; ' + esc(fmt(r.changed[k][1])) + '</span>';
-      }).join('') || '<span class="sub">' + (r.first ? 'first logged run' : 'no setting changes') + '</span>';
+      // Short test dates for the row ("2016-2020"); the full dates are in the details.
+      var full = windowText(r.window), yrs = full.match(/\d{4}(?=-\d\d-\d\d)/g);
+      var short = yrs ? yrs[0] + (yrs[1] && yrs[1] !== yrs[0] ? '-' + yrs[1] : '') : full;
+      // Results: one compact line per symbol, return colored by profit or loss.
       var res = Object.keys(r.results || {}).map(function (sym) {
         var s = r.results[sym];
         return '<div><span class="swatch" style="background:' + symColor(sym) + '"></span><b>' + esc(sym) + '</b> ' +
-          s.trades + ' trades, ' + s.winRate + '% won, ' + signed(s.avgR) + ' R avg, ' + signed(s.returnPct, 1) + '%</div>';
-      }).join('');
+          s.trades + ' trades &middot; ' + s.winRate + '% won<br>' +
+          '<span style="margin-left:16px">' + signed(s.avgR) + ' R avg &middot; </span>' +
+          '<span class="' + (s.returnPct > 0 ? 'win' : s.returnPct < 0 ? 'loss' : '') + '">' + signed(s.returnPct, 1) + '%</span></div>';
+      }).join('') || '<span class="sub">-</span>';
+      // Verdict: colored dot + headline on one line (full text on hover); click for the write-up.
       var an = asAnalysis(r.analysis), v = an && an.verdict;
-      var write = an ? '<button class="verdict-link" onclick="openRunAnalysis(' + i + ')"><span class="dot tone-' + esc(v ? v.tone : 'info') + '" style="background:' +
-        (v ? { bad: 'var(--red)', watch: '#D99A00', good: 'var(--green)' }[v.tone] || '#9A958C' : '#9A958C') + '"></span><span>' +
-        esc(v ? v.headline : 'Read the analysis') + '</span></button>' : '';
-      // Packages already made from this run, each with Open PDF / Show in Finder.
-      var pkgs = (r.packages || []).map(function (p, j) {
-        return '<div class="pkg-row"><span>&#128230; ' + esc(p.name) + '</span>' +
-          '<button class="small" onclick="openSavedPackage(' + i + ',' + j + ',\'pdf\')">Open PDF</button>' +
-          '<button class="small" onclick="openSavedPackage(' + i + ',' + j + ',\'zip\')">Show in Finder</button></div>';
-      }).join('');
+      var dot = v ? { bad: 'var(--red)', watch: '#D99A00', good: 'var(--green)' }[v.tone] || '#9A958C' : '#9A958C';
+      var verdict = an ? '<button class="verdict-link" title="' + esc(v ? v.headline : '') + ' (click for the full write-up)" onclick="openRunAnalysis(' + i + ')">' +
+        '<span class="dot" style="background:' + dot + '"></span><span class="clamp2">' + esc(v ? v.headline : 'Read the analysis') + '</span></button>' : '<span class="sub">-</span>';
+      var pkgCount = (r.packages || []).length;
       var actions = '<td class="run-actions">' +
         (r.canPackage
-          ? '<button class="small" onclick="makePackage(\'' + esc(r.id) + '\')">&#128230; Package</button>'
-          : '<button class="small" disabled title="This run is from before runs were saved, so its trades are gone.">&#128230; Package</button>') +
-        '<button class="small danger" onclick="deleteRun(' + i + ')">Delete</button></td>';
+          ? '<button class="small" title="Make a mentor package from this run" onclick="makePackage(\'' + esc(r.id) + '\')">&#128230;' + (pkgCount ? ' ' + pkgCount : '') + '</button>'
+          : '<button class="small" disabled title="This run is from before runs were saved, so its trades are gone.">&#128230;</button>') +
+        '<button class="small danger" title="Delete this run" onclick="deleteRun(' + i + ')">Delete</button></td>';
       var tick = '<td><input type="checkbox" class="hcmp" data-id="' + esc(r.id) + '" onchange="historyPickChanged(this)"' +
         (r.canPackage ? '' : ' disabled title="This run is from before runs were saved, so its trades are gone."') +
         ' aria-label="Pick this run to compare"></td>';
       // What the filters look at, kept on the row.
       var made = Object.keys(r.results || {}).some(function (sym) { return (r.results[sym].returnPct || 0) > 0; });
-      html += '<tr class="hrow" data-text="' + esc(((r.variation || '') + ' ' + (r.note || '') + ' ' + r.when).toLowerCase()) +
-        '" data-var="' + esc(r.variation || '') + '" data-win="' + esc(windowText(r.window)) + '" data-won="' + (made ? 1 : 0) + '">' +
-        tick + '<td class="mono" style="white-space:nowrap">' + esc(r.when) +
-        '<div class="sub" style="font-size:12px">Dates: ' + esc(windowText(r.window)) + '</div>' + '</td><td>' + (r.variation ? '<div class="var-tag">' + esc(r.variation) + '</div><br>' : '') +
-        (r.backfill ? '<div class="sub" style="font-size:12px">Back-filled: re-run of an earlier test</div>' : '') +
-        (esc(r.note) || '<span class="sub">-</span>') + '</td><td>' + changed + '</td><td style="font-size:13px">' + res + write + pkgs + '</td>' + actions + '</tr>';
+      var open = histOpen[r.id];
+      html += '<tr class="hrow' + (open ? ' open' : '') + '" data-i="' + i + '" onclick="toggleRunDetails(this, event)" data-text="' +
+        esc(((r.variation || '') + ' ' + (r.note || '') + ' ' + r.when).toLowerCase()) +
+        '" data-var="' + esc(r.variation || '') + '" data-win="' + esc(full) + '" data-won="' + (made ? 1 : 0) + '">' +
+        tick + '<td class="h-when" title="' + esc(r.when) + '"><span class="chev">&#9656;</span> ' + esc(shortWhen(r.when)) +
+        '<div class="sub">' + esc(short) + (r.backfill ? ' &middot; <span title="Re-run of an earlier test, not counted as a tweak">back-filled</span>' : '') + '</div></td>' +
+        '<td class="h-name">' + (r.variation ? '<div class="rname clamp2" title="' + esc(r.variation) + '">' + esc(r.variation) + '</div>' : '<span class="sub">No variation</span>') +
+        '</td>' +
+        '<td class="h-res">' + res + '</td><td class="h-verdict">' + verdict + '</td>' + actions + '</tr>';
+      // Details row (hidden until the run is clicked): note, test dates, what changed, packages.
+      var changed = Object.keys(r.changed || {}).map(function (k) {
+        return '<span class="chg">' + esc(k) + ': ' + esc(fmt(r.changed[k][0])) + ' &rarr; ' + esc(fmt(r.changed[k][1])) + '</span>';
+      }).join('') || '<span class="sub">' + (r.first ? 'First logged run' : 'No setting changes') + '</span>';
+      var pkgs = (r.packages || []).map(function (p, j) {
+        return '<div class="pkg-row" style="margin-top:0"><span>&#128230; ' + esc(p.name) + '</span>' +
+          '<button class="small" onclick="openSavedPackage(' + i + ',' + j + ',\'pdf\')">Open PDF</button>' +
+          '<button class="small" onclick="openSavedPackage(' + i + ',' + j + ',\'zip\')">Show in Finder</button></div>';
+      }).join('') || '<span class="sub">None yet</span>';
+      html += '<tr class="hdetail" data-for="' + i + '"' + (open ? '' : ' style="display:none"') + '><td colspan="6"><div class="hd-grid">' +
+        '<b>Why</b><div>' + (esc(r.note) || '<span class="sub">No note</span>') + '</div>' +
+        '<b>Test dates</b><div>' + esc(full) + '</div>' +
+        '<b>What changed</b><div>' + changed + '</div>' +
+        '<b>Packages</b><div>' + pkgs + '</div>' +
+        (an ? '<b>Write-up</b><div><button class="small" onclick="openRunAnalysis(' + i + ')">Read the full write-up</button></div>' : '') +
+        '</div></td></tr>';
     });
     document.getElementById('historyBody').innerHTML = html + '</tbody></table></div></div>';
     applyHistFilter();
+  }
+
+  // History: "2026-12-18 15:08" -> "Dec 18 15:08" (the year shows on hover).
+  function shortWhen(w) {
+    var d = new Date(String(w).slice(0, 10) + 'T12:00:00');
+    if (isNaN(d)) return w;
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' ' + String(w).slice(11, 16);
+  }
+
+  // History: runs whose details are open (kept while you switch tabs).
+  var histOpen = {};
+
+  // Opens or closes one run's details row. Clicks on buttons and tick boxes do their own job instead.
+  function toggleRunDetails(row, e) {
+    if (e && e.target.closest('button, input, a, select, label')) return;
+    var i = row.dataset.i, det = histDetail(i);
+    var open = !row.classList.contains('open');
+    // Quick compare: if another run is already open, this one joins it (found before this row opens).
+    var anchor = open && !histGroup ? histAnchor(i) : null;
+    row.classList.toggle('open', open);
+    if (det) det.style.display = open ? '' : 'none';
+    histOpen[D.history.runs[i].id] = open;
+    if (open && (histGroup || anchor != null)) {
+      if (!histGroup) histGroup = { list: [anchor], moved: {} };
+      dockRun(i);
+    }
+    if (!open && histGroup && histGroup.list.indexOf(i) >= 0) leaveGroup(i);
+  }
+
+  // Quick compare group: the open runs shown together, top to bottom, and which ones were moved up.
+  // A moved run goes back to its own spot when you close it, or when it is the last one left open in the group.
+  var histGroup = null;
+
+  function histRow(i) { return document.querySelector('#historyBody tr.hrow[data-i="' + i + '"]'); }
+  function histDetail(i) { return document.querySelector('#historyBody tr.hdetail[data-for="' + i + '"]'); }
+
+  // The open, shown run a new one should join (the lowest one on screen).
+  function histAnchor(i) {
+    var found = null;
+    document.querySelectorAll('#historyBody tr.hrow.open').forEach(function (r) {
+      if (r.dataset.i !== i && r.style.display !== 'none') found = r.dataset.i;
+    });
+    return found;
+  }
+
+  // Moves a run (and its details) to just under the last run in the group.
+  function dockRun(i) {
+    var g = histGroup, last = g.list[g.list.length - 1];
+    histDetail(last).after(histRow(i), histDetail(i));
+    g.list.push(i);
+    g.moved[i] = true;
+    histRow(i).classList.add('docked');
+    followRun(i);
+  }
+
+  // Scrolls so this run sits near the top of the screen, with a little of the run above still showing.
+  // If the run is already on screen (like one right under the open run), the screen does not move.
+  function followRun(i) {
+    var y = histRow(i).getBoundingClientRect().top;
+    if (y >= 0 && y <= window.innerHeight - 120) return;
+    var top = y + window.scrollY - 90;
+    window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  }
+
+  // A run closed: it leaves the group (going home if it was moved). The others stay together,
+  // unless only one is left, which then goes home too (and stays open).
+  function leaveGroup(i) {
+    var g = histGroup;
+    g.list.splice(g.list.indexOf(i), 1);
+    if (g.moved[i]) sendRunHome(i);
+    if (g.list.length <= 1) {
+      // The last one left goes home still open, and the screen follows it there.
+      if (g.list.length && g.moved[g.list[0]]) { sendRunHome(g.list[0]); followRun(g.list[0]); }
+      histGroup = null;
+    }
+  }
+
+  // Puts a moved run back in its own spot in the list (it stays open or closed as it is).
+  function sendRunHome(i) {
+    var row = histRow(i), det = histDetail(i), n = Number(i), next = null;
+    var moved = histGroup ? histGroup.moved : {};
+    delete moved[i];
+    row.classList.remove('docked');
+    // Runs that were not moved are still in list order: go in front of the first one after this run.
+    document.querySelectorAll('#historyBody tr.hrow').forEach(function (r) {
+      if (!next && Number(r.dataset.i) > n && !moved[r.dataset.i]) next = r;
+    });
+    if (next) next.before(row, det); else row.parentNode.append(row, det);
+  }
+
+  // Sends every moved run home and ends the group (used before filtering).
+  function endGroup() {
+    if (!histGroup) return;
+    Object.keys(histGroup.moved).forEach(sendRunHome);
+    histGroup = null;
   }
 
   // History filters, kept while you switch tabs (not saved between visits).
@@ -2308,6 +2600,7 @@
 
   // Hides the rows that do not match and says how many are shown.
   function applyHistFilter() {
+    endGroup();
     var rows = document.querySelectorAll('#historyBody tr.hrow'), shown = 0, f = histFilter;
     var words = f.text.toLowerCase().split(/\s+/).filter(Boolean);
     rows.forEach(function (tr) {
@@ -2315,6 +2608,9 @@
         (!f.variation || tr.dataset.var === f.variation) && (!f.window || tr.dataset.win === f.window) &&
         (!f.won || tr.dataset.won === '1');
       tr.style.display = ok ? '' : 'none';
+      // Its details row follows the run: hidden when filtered out, shown again only if it was open.
+      var det = document.querySelector('#historyBody tr.hdetail[data-for="' + tr.dataset.i + '"]');
+      if (det) det.style.display = ok && tr.classList.contains('open') ? '' : 'none';
       if (ok) shown++;
     });
     var c = document.getElementById('hfCount');
@@ -2874,6 +3170,10 @@
 
   // Start.
   load().then(function () {
+    // After a refresh, go back to the tab that was open (if it still exists).
+    var tab = null;
+    try { tab = sessionStorage.getItem('zayaTab'); } catch (e) { /* storage blocked: stay on Results */ }
+    if (tab && document.getElementById('tab-' + tab)) showTab(tab);
     // A job may still be running from before a reload: pick it up.
     api('jobStatus').then(function (d) { if (d.job && d.job.status === 'running') startPolling(); });
   });
