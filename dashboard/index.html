@@ -147,6 +147,8 @@
   dialog.wide { width: 1040px; }
   .tc-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
   .tc-head h3 { margin: 0; }
+  /* Bar size badge next to the trade title, so the timescale is easy to spot. */
+  .tf-badge { background: var(--dark); color: var(--gold); border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 700; letter-spacing: .02em; }
   .tc-box { position: relative; height: 460px; margin-top: 10px; }
   .tc-key { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; color: #444; margin-top: 10px; }
   .tc-key i { display: inline-block; width: 22px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
@@ -1130,8 +1132,10 @@
   function drawTradeChart(t, candles, lines, strat, span) {
     var isEma = (strat || D.strategy) === 'ema';
     lines = lines || {};
-    // EMA test: 1-minute candles, so show 90 minutes before entry to 30 after exit.
-    if (isEma) {
+    // How long each bar is: the server says (2016-2020 trades get 5-minute bars, there is no 1-minute data then).
+    var bm = t.barMinutes || (isEma ? 1 : 5), cut = isEma && bm === 1;
+    // EMA test on 1-minute candles: show 90 minutes before entry to 30 after exit (5-minute bars show the whole day).
+    if (cut) {
       var times = candles.map(function (c) { return c[0]; });
       var from = Math.max(0, times.indexOf(span ? span.entry : t.entry.slice(11)) - 90);
       var exitAt = times.indexOf(span ? span.exit : t.exit);
@@ -1145,10 +1149,11 @@
     var line = function (color, dash) { return '<i' + (dash ? ' class="dash"' : '') + ' style="border-color:' + color + '"></i>'; };
     openDialog(
       '<div class="tc-head"><h3>' + esc(t.symbol) + ' ' + (t.side === 'long' ? 'buy (long)' : 'sell (short)') + ' &middot; ' + esc(when) + '</h3>' +
+      '<span class="tf-badge" title="Each candle on this chart covers ' + bm + (bm === 1 ? ' minute' : ' minutes') + '">' + bm + '-min bars</span>' +
       '<span class="' + (won ? 'win' : 'loss') + '">' + (won ? 'Made ' : 'Lost ') + money(Math.abs(t.profit)) + ' (' + signed(t.r) + ' R)</span></div>' +
       (isEma ? '<div class="sub" style="margin-bottom:4px"><b>Why it got in:</b> closed ' + (t.side === 'long' ? 'above' : 'below') + ' the 9 EMA with the EMAs lined up and price ' + (t.side === 'long' ? 'above' : 'below') + ' VWAP. ' +
         '<b>How it ended:</b> ' + esc(t.reason) + '. Best move in its favor: ' + (t.mfeR != null ? signed(t.mfeR) + ' R' : '-') + '. Costs: ' + money(t.costs) + '.</div>' : '') +
-      '<div class="sub">Each bar is ' + (isEma ? '1 minute' : '5 minutes') + ', Central Time' + (isEma ? ' (showing 90 minutes before entry to 30 after exit)' : '') + '. Green bar = price went up, red = went down. Hover a bar for its prices.</div>' +
+      '<div class="sub">Each bar is ' + bm + (bm === 1 ? ' minute' : ' minutes') + ', Central Time' + (cut ? ' (showing 90 minutes before entry to 30 after exit)' : '') + '. Green bar = price went up, red = went down. Hover a bar for its prices.</div>' +
       (hasZone || isEma ? '' : '<div class="warnbox" style="margin:10px 0 0">This trade is from results made before zones were saved. Run the backtest once to see the zone and targets here.</div>') +
       '<div class="tc-box"><canvas id="cTrade"></canvas></div>' +
       '<div class="tc-key">' +
@@ -1159,7 +1164,8 @@
         (t.target1 != null ? '<span>' + line(WON, true) + (isEma ? '+1R and +2R ' : 'Targets ') + t.target1.toFixed(2) + ' and ' + t.target2.toFixed(2) + '</span>' : '') +
         Object.keys(lines).map(function (k) { return '<span>' + line(LINE_COLORS[k], k === 'vwap') + LINE_NAMES[k] + '</span>'; }).join('') +
         (isEma && t.swingPrice != null ? '<span>&#9650; Swing ' + t.swingPrice.toFixed(2) + ' at ' + esc(t.swingTime) + '</span>' : '') +
-        '<span>&#9670; Exit ' + t.exitPrice.toFixed(2) + ' at ' + esc(t.exit) + '</span>' +
+        '<span><b style="color:#0A2E7A">&#8593;</b> Buy &nbsp;<b style="color:#B3261E">&#8595;</b> Sell</span>' +
+        '<span>Exit ' + t.exitPrice.toFixed(2) + ' at ' + esc(t.exit) + '</span>' +
         '<span><i class="band" style="background:rgba(201,162,39,0.25)"></i>In the trade</span>' +
       '</div>' +
       '<div class="buttons"><button id="tcStar">' + (t.star ? '&#9733; Starred' : '&#9734; Star for mentor') + '</button>' +
@@ -1259,24 +1265,30 @@
           ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(name, a.right + 11, ty);
         });
         ctx.font = '600 11px -apple-system, sans-serif';
-        // Entry and exit markers: a dot at the price, with the word above it.
-        function marker(time, price, text, fill) {
+        // Entry and exit marks sit just outside their candle so they never cover it (TradingView style):
+        // a navy arrow under a buy pointing up, a red arrow over a sell pointing down, the word past the arrow,
+        // and a short black tick beside the candle at the exact price.
+        function marker(time, price, text, buy, textColor) {
           var i = labels.indexOf(time);
           if (i < 0) return;
-          var px = x.getPixelForValue(i), py = y.getPixelForValue(price);
-          ctx.fillStyle = fill; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.moveTo(px, py - 7); ctx.lineTo(px + 7, py); ctx.lineTo(px, py + 7); ctx.lineTo(px - 7, py); ctx.closePath();
-          ctx.fill(); ctx.stroke();
-          ctx.fillStyle = text === 'Entry' ? '#111111' : (t.profit > 0 ? WON : LOST); ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+          var c = candles[i], px = x.getPixelForValue(i), py = y.getPixelForValue(price);
+          var edge = y.getPixelForValue(buy ? c[3] : c[2]), dir = buy ? 1 : -1;   // low for a buy, high for a sell
+          var tip = edge + dir * 4, tail = edge + dir * 34, color = buy ? '#0A2E7A' : LOST;
+          ctx.strokeStyle = '#111111'; ctx.lineWidth = 2; ctx.setLineDash([]);
+          ctx.beginPath(); ctx.moveTo(px + 3, py); ctx.lineTo(px + 10, py); ctx.stroke();
+          // Thick shaft and a wide head, the same weight as the report charts' arrows.
+          ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 5;
+          ctx.beginPath(); ctx.moveTo(px, tail); ctx.lineTo(px, tip + dir * 12); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(px, tip); ctx.lineTo(px - 9, tip + dir * 15); ctx.lineTo(px + 9, tip + dir * 15); ctx.closePath(); ctx.fill();
           ctx.font = '700 11px -apple-system, sans-serif';
-          // White tag behind the word so it reads over lines and candles.
-          var tw = ctx.measureText(text).width, keep = ctx.fillStyle;
-          ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillRect(px - tw / 2 - 4, py - 25, tw + 8, 15);
-          ctx.fillStyle = keep; ctx.fillText(text, px, py - 10);
+          var tw = ctx.measureText(text).width, ty = tail + dir * 11;
+          ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillRect(px - tw / 2 - 4, ty - 8, tw + 8, 16);
+          ctx.fillStyle = textColor; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, px, ty);
           ctx.font = '600 11px -apple-system, sans-serif';
         }
-        marker(t.entry.slice(11), t.entryPrice, 'Entry', '#C9A227');
-        marker(t.exit, t.exitPrice, 'Exit ' + signed(t.r) + 'R', '#111111');
+        var isLong = t.side === 'long';
+        marker(t.entry.slice(11), t.entryPrice, isLong ? 'Buy' : 'Sell', isLong, '#111111');
+        marker(t.exit, t.exitPrice, 'Exit ' + signed(t.r) + 'R', !isLong, t.profit > 0 ? WON : LOST);
         // The swing the starting stop came from: a small triangle under (or over) it.
         if (isEma && t.swingPrice != null) {
           var si = labels.indexOf(t.swingTime);
@@ -1300,6 +1312,8 @@
     o.layout = { padding: { right: (isEma ? 72 : 10), top: 10 } };
     o.scales.x.stacked = false;
     o.scales.x.ticks.maxTicksLimit = 14;
+    // Time axis title with the bar size, so the timescale also shows on the chart itself.
+    o.scales.x.title = { display: true, text: 'Time (Central) - ' + bm + '-minute bars', color: '#6B6B6B', font: { size: 12, weight: '600' } };
     o.scales.y.min = lo - pad;
     o.scales.y.max = hi + pad;
     o.scales.y.ticks.callback = function (v) { return v.toFixed(2); };

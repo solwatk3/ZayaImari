@@ -4,7 +4,8 @@ One function, draw_trade_chart(), makes one chart picture of one trade:
 - 5-minute candles for the trade's day, a bit lighter so the lines stand out
 - the 9 / 21 / 50 EMAs and VWAP, each with a colored name tag at its right end
   (slower line = thicker line; VWAP is black and dashed)
-- labeled entry (BUY / SELL) and exit boxes with price, time and result
+- labeled entry (BUY / SELL) and exit boxes with price, time and result; a navy arrow under each
+  buy and a red arrow over each sell, just outside the candle so nothing covers it
 - the starting stop (red), +1R and +2R (green) as labeled lines while the trade was open
 - light gold shading for the time in the trade, and an optional striped window
   (for example the 10:00-12:00 midday skip)
@@ -31,6 +32,7 @@ from matplotlib.patches import Patch
 # Price up / down for the candles, and the same green / red for profit / loss everywhere else.
 UP, DOWN = "#1E7B45", "#B3261E"
 GOLD = "#C9A227"
+BUY = "#0A2E7A"                            # navy buy arrows (the 9 EMA is a brighter blue)
 
 # The indicator lines: (column in the candle table, color, name, line style, width).
 # Blue, orange, purple and black, never green or red.
@@ -135,9 +137,11 @@ def draw_trade_chart(day_candles, trade, title, out_path, shade=None, bar_minute
     if swing_px is not None and swing_t is not None:
         try:
             si = idx(swing_t)
-            ax.scatter([si], [float(swing_px)], marker="^" if long else "v", s=60, color="#4A4E8C", zorder=5)
-            ax.annotate("Swing", (si, float(swing_px)), xytext=(0, -14 if long else 10), textcoords="offset points",
-                        ha="center", fontsize=8, color="#4A4E8C")
+            sc = d.iloc[si]
+            sy = sc["low"] - (hi - lo + 2 * pad) * 0.02 if long else sc["high"] + (hi - lo + 2 * pad) * 0.02
+            ax.scatter([si], [sy], marker="^" if long else "v", s=55, color="#4A4E8C", zorder=5)
+            ax.annotate("Swing", (si, sy), xytext=(0, -12 if long else 10), textcoords="offset points",
+                        ha="center", va="center", fontsize=8, color="#4A4E8C")
         except IndexError:
             pass                            # swing was before the first candle shown
 
@@ -151,16 +155,25 @@ def draw_trade_chart(day_candles, trade, title, out_path, shade=None, bar_minute
                     va="center", bbox=dict(boxstyle="round,pad=0.3", fc=color, ec="none"),
                     arrowprops=dict(arrowstyle="-", color=color, lw=1), annotation_clip=False)
 
-    # Entry and exit boxes: price, time, and (on the exit) the result in R.
+    # Entry and exit marks sit just OUTSIDE their candle so they never cover it (TradingView style):
+    # buys are marked below the candle, sells above. A short black tick beside the candle shows the exact price.
     entry_t, exit_t = str(_get(trade, "entry_time"))[11:16], str(_get(trade, "exit_time"))[11:16]
-    ax.scatter([i1], [entry_px], marker="^" if long else "v", s=170, color=GOLD, edgecolor="#111", zorder=6)
-    ax.annotate(f"{'BUY' if long else 'SELL'} {entry_px:,.2f}\n{entry_t}", (i1, entry_px), xytext=(0, -38 if long else 30),
-                textcoords="offset points", ha="center", fontsize=9, fontweight="bold",
-                bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="#111"), arrowprops=dict(arrowstyle="-", color="#111"))
-    ax.scatter([x1], [exit_px], marker="X", s=150, color="#111", zorder=6)
-    ax.annotate(f"EXIT {exit_px:,.2f}\n{exit_t}  {r:+.2f}R", (x1, exit_px), xytext=(0, 30 if long == (profit > 0) else -38),
-                textcoords="offset points", ha="center", fontsize=9, fontweight="bold", color=result_color,
-                bbox=dict(boxstyle="round,pad=0.3", fc="white", ec=result_color), arrowprops=dict(arrowstyle="-", color="#111"))
+    off = (hi - lo + 2 * pad) * 0.025
+
+    def mark(i, price, buy, text, edge, text_color):
+        # Navy arrow under a buy (pointing up at the candle), red arrow over a sell (pointing down).
+        c = d.iloc[i]
+        base = c["low"] if buy else c["high"]
+        sign = -1 if buy else 1
+        tip, tail = base + sign * off * 0.4, base + sign * off * 2.4
+        ax.hlines(price, i + 0.4, i + 1.0, color="#111111", lw=2.2, zorder=6)
+        ax.annotate("", xy=(i, tip), xytext=(i, tail), zorder=6,
+                    arrowprops=dict(arrowstyle="-|>", color=BUY if buy else DOWN, lw=3, mutation_scale=20, shrinkA=0, shrinkB=0))
+        ax.annotate(text, (i, tail), xytext=(0, -24 if buy else 22), textcoords="offset points", ha="center", va="center",
+                    fontsize=9, fontweight="bold", color=text_color, zorder=7, bbox=dict(boxstyle="round,pad=0.3", fc="white", ec=edge))
+
+    mark(i1, entry_px, long, f"{'BUY' if long else 'SELL'} {entry_px:,.2f}\n{entry_t}", "#111", "#111")
+    mark(x1, exit_px, not long, f"EXIT {exit_px:,.2f}\n{exit_t}  {r:+.2f}R", result_color, result_color)
 
     # Time axis every 30 minutes.
     step = max(1, 30 // bar_minutes)
