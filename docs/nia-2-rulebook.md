@@ -1,0 +1,158 @@
+# Nia 2.0 Rulebook - Version 1.0
+
+**Status:** SIGNED by Sol and J on 2026-12-18. Once signed, this file is frozen. Any change after sign-off becomes Version 1.1 with the reason written down, and a new test is treated as a new idea.
+**Date:** 2026-12-18
+**What this is:** A starting idea to test, not a proven strategy.
+
+---
+
+## 🎯 1. The idea in one sentence
+
+Trade only with a clear 1-hour trend. When price breaks a 5-minute swing level and then pulls back to retest it, wait for one candle in the trend's direction, then enter at the next candle's open.
+
+---
+
+## 🗂️ 2. Data and setup
+
+- **Market:** MNQ, 1 contract per trade. We use QQQ prices x 41 as a stand-in, rounded to the MNQ tick (0.25 points, $0.50). 1 point = $2.
+- **Data:** 1-minute candles for every day, 2016-01-04 through 2026-12-04, tested as **one period**.
+  - 2016-2020 file checked: 1,259 days, and 1,254 have every candle in the 8:30-11:30 window. Only 2016-02-22 is partly missing (130 of 180 candles). It stays in.
+- **Hours:** regular US market hours, 8:30 AM - 3:00 PM Central. On early-close days, candles after 12:00 PM are dropped.
+- **Candles built from the 1-minute data:**
+  - **5-minute** candles starting at 8:30.
+  - **1-hour** candles starting at 8:30. The last one each day (2:30-3:00) is a half-hour candle and is used as-is.
+  - **Daily:** the previous day's regular-hours high, low and close.
+- **ATR:** the 5-minute ATR(14), the standard Wilder version, calculated across days. It always uses completed candles only.
+
+---
+
+## 📈 3. The 1-hour trend (checked at the close of each 1-hour candle)
+
+- **1-hour swing high:** a 1-hour candle whose high is higher than the 2 candles before it and the 2 after it. It counts only once those 2 later candles have closed. A swing low is the mirror image. Swings can come from earlier days.
+- **Uptrend:** the last two confirmed swing highs are rising, the last two confirmed swing lows are rising, and the last 1-hour close is above the latest swing low.
+- **Downtrend:** the mirror image.
+- **Chop (no trades, overrides everything):** the average overlap across the last 8 completed 1-hour candles is 60% or more.
+  - The overlap between two candles = the price range they share ÷ the smaller candle's range.
+- **Reversal:** a 1-hour close below the latest swing low switches an uptrend off. It stays off until a newer swing high **and** a newer swing low are confirmed that meet the uptrend rule again. Downtrends are the mirror image.
+- **No trend:** if none of the above applies, there are no trades.
+- At 8:30 AM there is no completed 1-hour candle for today yet, so the trend comes from the previous days. This lag is expected.
+
+---
+
+## 🔎 4. The setup (long trades; shorts are the mirror image)
+
+**Step 1 - Swing level (5-minute chart, today only)**
+- **5-minute swing high:** a candle whose high is higher than the 2 candles before it and the 2 after it. It counts only once those 2 later candles have closed. The earliest one possible each day is confirmed at 8:55.
+
+**Step 2 - Break**
+- A completed 5-minute candle closes above the most recent confirmed swing high. That level becomes the **qualifying level**, and the setup is "armed."
+- If a newer swing high is confirmed and broken, it replaces the older armed level.
+
+**Step 3 - Pullback**
+- A completed **red** candle (after the break candle) whose low comes within 0.5 x ATR of the qualifying level (low is at or below the level + 0.5 x ATR).
+
+**Step 4 - Confirmation**
+- The **very next** completed candle must be **green** (close above open). Size doesn't matter. A candle with close equal to open is not green.
+
+**Step 5 - Entry**
+- Buy at the open of the candle after the confirmation candle.
+
+**The setup expires (that level is finished for the day) if:**
+- a candle closes more than 0.5 x ATR below the qualifying level
+- 12 candles (1 hour) pass after the break with no pullback
+- the candle after the pullback is not green
+- the 1-hour trend turns to chop, no trend, or the other direction
+- the entry would be at or after 11:30 AM
+
+---
+
+## 🛡️ 5. Stop, target and cost filter
+
+- **Stop:** entry price - 1.5 x ATR. ATR is taken at the close of the confirmation candle, and the stop is rounded to a full tick away from entry.
+- **Target:** entry + 2 x the stop distance (2R).
+- **Risk in dollars:** stop distance x $2. It's recorded on every trade.
+- **Cost filter (applied before entry):**
+  - Estimated round-trip cost = commission in and out (2 x $0.61) + 1 tick of slippage in ($0.50) + 1 tick of slippage out at the stop ($0.50) = **$2.22**.
+  - **Skip the trade if the estimated cost is more than 10% of the dollar risk** (risk under $22.20, a stop under 11.1 points).
+  - Skipped setups are logged and counted. They don't use up a trade for the day.
+  - Fee source: Sol's AMP statement (2026-07-13): $0.61 per side all-in (exchange $0.35, clearing $0.13, CQG $0.10, NFA $0.01, AMP $0.02). CME MNQ exchange fee checked unchanged as of Dec 2026.
+
+---
+
+## ⏱️ 6. How trades are filled (using the 1-minute candles)
+
+- **Entry:** the next candle's open + 1 tick of slippage. All R math uses this fill price.
+- **Stop:** if a 1-minute low touches the stop, the fill is the stop - 1 tick. If price opens past the stop, the fill is that open - 1 tick.
+- **Target:** if a 1-minute high touches the target, the fill is exactly at the target (a limit order, so no slippage).
+- **Both touched in the same 1-minute candle:** assume the stop came first (worst case).
+- **11:30 AM:** any open trade closes at the 11:30 price - 1 tick.
+- **Commission:** $0.61 in and $0.61 out on every trade.
+
+---
+
+## 🧪 7. Test A (primary) and Test B (secondary)
+
+- **Test A - Fixed stop (PRIMARY, decides pass or fail):** the stop never moves. A trade ends at the stop, the 2R target, or 11:30.
+- **Test B - Breakeven (secondary, comparison only):** once a 1-minute high reaches entry + 1R, the stop moves to the entry fill price, starting from the next 1-minute candle. The target stays at 2R.
+- Both tests use **identical** entries and daily rules.
+
+**Breakeven: price result vs. net result**
+- **Price result:** a breakeven exit is 0R on price alone.
+- **Net result:** still slightly negative: commission ($1.22) + exit slippage ($0.50) = about **-$1.72**. Both numbers are reported separately for every breakeven exit.
+- A breakeven exit does **not** count as a loss for "2 losses in a row," and does not reset the streak. Its net result **does** count toward the -2R daily limit and all performance numbers.
+
+---
+
+## 🚦 8. Daily rules
+
+- [ ] Entries only from 8:35 AM to 11:25 AM, with all trades closed at 11:30 AM
+- [ ] Maximum 3 trades per day
+- [ ] Only 1 open trade at a time. Setups seen during a trade are ignored, and after a trade closes a **new break** is needed
+- [ ] Stop for the day after 2 losses in a row (a loss = an exit at the original stop; a win resets the count)
+- [ ] Stop new entries once the day's net R total reaches -2R or worse
+- [ ] Keep trading after wins if the other limits allow
+- [ ] Everything resets at the start of each day
+
+---
+
+## 📊 9. What gets reported
+
+**Every trade:**
+- date, direction, entry time and price, stop, target
+- dollar risk, estimated cost, cost as % of risk
+- exit reason (target / stop / breakeven / 11:30)
+- price R, net R and net dollars
+- the 1-hour trend state, plus the previous day's high, low and close (for reference only)
+
+**Summary:**
+- trades, average net R per trade, win rate, profit factor
+- net R by year and by month, max drawdown in R, longest losing stretch
+- count of trades skipped by the cost filter, and share of trades closed at 11:30
+- Test A and Test B side by side
+
+---
+
+## ✅ 10. Pass bar (Test A only; all four must pass)
+
+- [ ] At least **150** trades
+- [ ] Average **+0.20R or better per trade after costs**
+- [ ] Positive net R in at least **7 of the 11** years (2016-2026)
+- [ ] Max drawdown **44R or less** (biggest drop in total net R)
+
+Whatever the result, the next step is **forward paper trading**, then real MNQ data. If it fails, we don't tune it. We write down what we learned and start a new idea.
+
+---
+
+## 🔒 11. Test discipline
+
+- The test runs **once** on the full 2016-2026 period.
+- The only allowed fix afterward is when the code doesn't match this rulebook. Any fix like that is written down with the reason.
+- Every run is recorded in the Zaya dashboard (new dated group) and written up as a mentor report (PDF + HTML).
+
+---
+
+## ✍️ Sign-off
+
+- [x] Sol: real AMP commission rate confirmed: $0.61 per side (2026-12-18)
+- [x] Sol: approved (2026-12-18)
+- [x] J: approved (2026-12-18)

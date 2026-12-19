@@ -39,6 +39,7 @@ _Last updated: 2026-12-19_
 
 - [x] Every mentor package now includes a one-file HTML report (`<name>.html`, works on iPad, in the zip): report kit packages, the dashboard's Make package, and Compare packages (Dec 19)
 - [x] Shared HTML builder `backtest/html_report/` v1.5.0 (copy of `_shared/html-report/html_report/`): tabs, collapsible left menu, Full summary, drawn tappable charts, bar charts linked to tables (row pops up under the chart), works in iPad previews with scripts off. Report kit: `rep.line_chart`, `rep.bar_chart`, `rk.series_colors` (Dec 19)
+- [x] Nia 2.0 steps 1-2 (Dec 19): coded as new files `backtest/nia_settings.py`, `nia_strategy.py`, `nia_handcheck.py` (EMA Cross untouched). Hand-check (Mar-May 2016 and Mar-May 2024, days picked by a fixed rule) in `backtest/results/nia-handcheck/` (charts + step-by-step log); both trades checked by hand against raw candles, every number matches. Found before the full run: the chop rule as written marks 76.5% of 8:35-11:25 as chop (every year 71-82%), only 2 trades in 6 months, so the 150-trade bar looks out of reach. Waiting on Sol and J: run v1.0 as signed, or fix chop as v1.1 first
 - [x] #11 Split `dashboard/server.py` (16 topic files in `dashboard/parts/`) and `index.html` (`web/app.css` + 12 files in `web/js/`). Code moved, not changed: parts joined back = old files byte for byte; all 15 read-only dashboard answers identical before and after; all 6 tabs show the same text (Dec 19)
 
 ## 🔄 In Progress
