@@ -8,9 +8,14 @@ wording). This file does the rest:
 - summary_stats(), cost_stats(), edge_vs_luck(): the standard numbers, judged in R
 - day_candles():     the 5-minute candles (with EMAs and VWAP) for sample charts
 - standard_samples(): the fixed sample-trade rule
+- series_colors():   the fixed chart color for each variation (blue, orange, violet, pink)
+- Report.line_chart() / Report.bar_chart(): one call makes the PDF picture AND the
+                     drawn, tappable chart in the HTML, from the same numbers
 - Report:            the package itself: folder layout, PDF pages and tables,
                      sample trade charts, data files, number checks, the zip,
-                     and the headline line in dashboard/reports.json
+                     and the headline line in dashboard/reports.json.
+                     Every PDF piece is also added to <name>.html (one file,
+                     works on iPad), built by html_report.py in this folder.
 
 Example (the short version of a report script):
     import report_kit as rk
@@ -38,6 +43,10 @@ from pathlib import Path
 import pandas as pd
 
 BACKTEST_DIR = Path(__file__).resolve().parent
+# html_report.py is a copy of Claude_Projects/_shared/html-report/html_report.py
+if str(BACKTEST_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKTEST_DIR))
+from html_report import HTMLReport, check as check_html
 REPO = BACKTEST_DIR.parent
 PACKAGES = REPO / "mentor-packages"
 REPORTS_JSON = REPO / "dashboard" / "reports.json"
@@ -49,6 +58,29 @@ MUTED = (107, 107, 107)
 SOFT = (250, 248, 245)
 PASS_FILL = (234, 245, 236)     # light green box = passed
 FAIL_FILL = (255, 244, 224)     # light amber box = did not pass
+
+# Chart colors for strategy variations, always in this order: the 1st variation
+# is blue, the 2nd orange, the 3rd violet, the 4th pink. Checked as a set so
+# colorblind readers can tell them apart too. Green and red are left out on
+# purpose: in Zaya they only ever mean profit and loss. Yellow is left out
+# because it shades the untested years.
+SERIES_COLORS = ["#257de0", "#f47230", "#6a4ce2", "#ee7fac"]
+BEFORE_COSTS_ALPHA = 0.55       # before-costs lines: same color, dashed, this see-through
+# The look of every PDF chart made by Report.line_chart / Report.bar_chart.
+_CHART_STYLE = {"font.family": "DejaVu Sans", "font.size": 10, "axes.spines.top": False, "axes.spines.right": False,
+                "axes.grid": True, "grid.color": "#e6e6e6", "axes.axisbelow": True}
+
+
+def series_colors(names):
+    """Gives each variation its color, in the fixed order above:
+    series_colors(["Original", "1A"]) -> {"Original": "#257de0", "1A": "#f47230"}.
+    Draw after-costs lines solid (lw=2) and before-costs lines in the SAME color,
+    dashed (ls="--", lw=1.2, alpha=BEFORE_COSTS_ALPHA). Keep the legend on.
+    More than 4 variations do not fit one chart: split it into smaller charts."""
+    names = list(names)
+    if len(names) > len(SERIES_COLORS):
+        raise ValueError(f"{len(names)} variations is too many for one chart (max {len(SERIES_COLORS)}). Split the chart.")
+    return dict(zip(names, SERIES_COLORS))
 
 
 # ---------------------------------------------------------------- session setup
@@ -267,6 +299,10 @@ class Report:
                 self.cell(0, 6, pdf_text(f"Page {self.page_no()}  |  {footer}"), align="C")
 
         self.pdf = _PDF(orientation="L", format="Letter")
+        # The same report as one HTML file; every piece below is added to both.
+        self.html = HTMLReport(f"{strategy}: {title}", subtitle=f"Made {made:%b} {made.day}, {made.year}",
+                               footer=footer, brand="ZayaImari")
+        self._html_quiet = False  # True while bullets() draws its lines, so they are not added twice
         self.pdf.set_auto_page_break(True, margin=16)
         self.pdf.set_margins(14, 10, 14)
 
@@ -296,12 +332,16 @@ class Report:
         """Starts a new page, with a section heading if given."""
         self.pdf.add_page()
         if heading:
+            self.html.section(heading)
             self.heading(heading, size)
 
     def heading(self, text, size=13):
         """A section title with a gold rule under it."""
         p = self.pdf
         self.text_log.append(text)
+        last = self.html.sections[-1] if self.html.sections else None
+        if not (last and last["title"] == text and not last["blocks"]):
+            self.html.heading(text)
         p.set_font("Helvetica", "B", size)
         p.set_text_color(*INK)
         p.cell(0, size * 0.55, pdf_text(text), new_x="LMARGIN", new_y="NEXT")
@@ -313,6 +353,11 @@ class Report:
     def text(self, text, size=10, color=INK, bold=False, gap=1):
         """A wrapped paragraph."""
         self.text_log.append(text)
+        if not self._html_quiet:
+            if color == MUTED:
+                self.html.note(text)
+            else:
+                self.html.text(text, bold=bold)
         self.pdf.set_font("Helvetica", "B" if bold else "", size)
         self.pdf.set_text_color(*color)
         self.pdf.multi_cell(0, size * 0.5, pdf_text(text), new_x="LMARGIN", new_y="NEXT")
@@ -324,13 +369,17 @@ class Report:
 
     def bullets(self, lines, size=10):
         """A bullet list, one paragraph per item."""
+        self.html.bullets(lines)
+        self._html_quiet = True
         for line in lines:
             self.text("-  " + line, size)
+        self._html_quiet = False
 
     def verdict(self, text, passed, detail=None):
         """The headline box: light green if passed, light amber if not."""
         p = self.pdf
         self.text_log.extend([text, detail or ""])
+        self.html.verdict(text, passed, detail)
         p.set_fill_color(*(PASS_FILL if passed else FAIL_FILL))
         p.set_text_color(*INK)
         p.set_font("Helvetica", "B", 11)
@@ -340,11 +389,14 @@ class Report:
             p.multi_cell(0, 5, pdf_text(detail), fill=True, padding=(0, 3, 3), new_x="LMARGIN", new_y="NEXT")
         p.ln(4)
 
-    def table(self, rows, widths=None, size=8.5):
+    def table(self, rows, widths=None, size=8.5, link=None, keys=None):
         """A table with a dark heading row. rows[0] is the heading; every cell
-        is shown as text. widths in mm (default: equal, full page width)."""
+        is shown as text. widths in mm (default: equal, full page width).
+        link + keys (HTML only): tie the table to a bar_chart(link=...) so tapping
+        a row lights up its bar. keys: one per data row, "series|category"."""
         from fpdf.fonts import FontFace
         p = self.pdf
+        self.html.table([[str(c) for c in row] for row in rows], link=link, keys=keys)
         if widths is None:
             widths = [(p.w - p.l_margin - p.r_margin) / len(rows[0])] * len(rows[0])
         p.set_font("Helvetica", "", size)
@@ -360,10 +412,13 @@ class Report:
                     r.cell(pdf_text(cell))
         p.ln(4)
 
-    def image(self, path, max_h=120):
-        """Places a picture as wide as the page allows, no taller than max_h mm."""
+    def image(self, path, max_h=120, html=True):
+        """Places a picture as wide as the page allows, no taller than max_h mm.
+        html=False: PDF only (used when the HTML gets a drawn chart instead)."""
         from PIL import Image
         p = self.pdf
+        if html:
+            self.html.image(path)
         with Image.open(path) as im:
             w_px, h_px = im.size
         max_w = p.w - p.l_margin - p.r_margin
@@ -373,6 +428,76 @@ class Report:
             p.add_page()
         p.image(str(path), x=p.l_margin + (max_w - w) / 2, y=p.get_y(), w=w, h=h)
         p.set_y(p.get_y() + h + 4)
+
+    # ---- charts (PDF picture + drawn HTML chart from the same numbers)
+
+    def line_chart(self, name, series, title=None, y_label="", shade=None, y_prefix="", y_suffix="",
+                   decimals=1, note=None, max_h=120, figsize=(13, 4.8)):
+        """A line chart, for example cumulative R over time.
+        name:   file name for images/<name>.png (the PDF copy)
+        series: [{"name": ..., "x": dates, "y": values, "color": "#hex", "dashed": False}, ...]
+                Use series_colors() for the colors. Before-costs lines: same color, dashed=True
+                (they are drawn see-through automatically).
+        shade:  optional [(start date, end date, label), ...], for example the untested years.
+        Returns the PNG path."""
+        import matplotlib.pyplot as plt
+        series = [dict(sr, opacity=BEFORE_COSTS_ALPHA if sr.get("dashed") else 1) for sr in series]
+        with plt.rc_context(_CHART_STYLE):
+            fig, ax = plt.subplots(figsize=figsize)
+            for sr in series:
+                xs = pd.to_datetime(pd.Series(list(sr["x"])), utc=True)
+                ax.plot(xs, list(sr["y"]), color=sr["color"], lw=1.2 if sr.get("dashed") else 2,
+                        ls="--" if sr.get("dashed") else "-", alpha=sr["opacity"], label=sr["name"])
+            for a, b, label in shade or []:
+                ax.axvspan(pd.Timestamp(a, tz="UTC"), pd.Timestamp(b, tz="UTC"), color="#f2a600", alpha=0.08, lw=0)
+                ax.text(pd.Timestamp(a, tz="UTC"), ax.get_ylim()[1] * 0.92, "  " + label, fontsize=9, color="#8A5A00")
+            ax.axhline(0, color="#333", lw=0.8)
+            ax.set_ylabel(y_label)
+            if title:
+                ax.set_title(title, loc="left", fontweight="bold")
+            ax.legend(frameon=False, fontsize=8.5, ncol=2, loc="best")
+            out = self.save_chart(fig, name)
+        self.image(out, max_h=max_h, html=False)
+        self.html.line_chart([dict(sr, x=[str(v) for v in sr["x"]]) for sr in series], title=title, y_label=y_label,
+                             shade=[(str(a), str(b), label) for a, b, label in shade or []],
+                             y_prefix=y_prefix, y_suffix=y_suffix, decimals=decimals, note=note)
+        return out
+
+    def bar_chart(self, name, categories, series, title=None, y_label="", y_prefix="", y_suffix="", decimals=1,
+                  colors=None, shade=None, link=None, note=None, max_h=110, figsize=(13, 4)):
+        """A bar chart, for example R per year for each variation (bars side by side).
+        name:       file name for images/<name>.png (the PDF copy)
+        categories: labels along the bottom (years, months ...)
+        series:     [{"name": ..., "values": [one per category], "color": "#hex"}, ...]
+        colors:     one series only: a color per category (for example by period)
+        shade:      optional (first index, last index, label), for example the untested years
+        link:       ties the HTML chart to rep.table(..., link=same, keys=[...])
+        Returns the PNG path."""
+        import numpy as np
+        import matplotlib.pyplot as plt
+        cats = [str(c) for c in categories]
+        with plt.rc_context(_CHART_STYLE):
+            fig, ax = plt.subplots(figsize=figsize)
+            w = 0.8 / len(series)
+            for i, sr in enumerate(series):
+                xs = np.arange(len(cats)) + (i - (len(series) - 1) / 2) * w
+                fill = colors if (colors and len(series) == 1) else sr["color"]
+                ax.bar(xs, list(sr["values"]), w * 0.92, color=fill, label=sr["name"])
+            if shade:
+                ax.axvspan(shade[0] - 0.5, shade[1] + 0.5, color="#f2a600", alpha=0.08, lw=0)
+            ax.axhline(0, color="#333", lw=0.8)
+            ax.set_xticks(range(len(cats)))
+            ax.set_xticklabels(cats)
+            ax.set_ylabel(y_label)
+            if title:
+                ax.set_title(title, loc="left", fontweight="bold")
+            if len(series) > 1:
+                ax.legend(frameon=False, loc="best")
+            out = self.save_chart(fig, name)
+        self.image(out, max_h=max_h, html=False)
+        self.html.bar_chart(cats, series, title=title, y_label=y_label, y_prefix=y_prefix, y_suffix=y_suffix,
+                            decimals=decimals, colors=colors, shade=shade, link=link, note=note)
+        return out
 
     # ---- sample trades
 
@@ -481,6 +606,11 @@ class Report:
             raise SystemExit("Not packaged: fix the failed checks first.")
         pdf_path = self.path(f"{self.name}.pdf")
         self.pdf.output(str(pdf_path))
+        if self.checks:
+            self.html.checks(self.checks)
+        html_path = self.html.save(self.path(f"{self.name}.html"))
+        html_ok, _ = check_html(html_path, quiet=True)
+        print("HTML report:", html_path.name, "ok" if html_ok else "has problems (run: python html_report.py --check)")
         for f in method_files or [sys.argv[0]]:
             shutil.copy2(os.path.expanduser(str(f)), self.path("method"))
         zip_path = self.path(f"{self.name}.zip")
