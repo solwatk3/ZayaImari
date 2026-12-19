@@ -1,0 +1,152 @@
+:root{ {{VARS}} --menu:230px }
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--dark);
+  font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.tabr,.menur{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
+header.top{background:var(--dark);color:#fff;padding:calc(18px + env(safe-area-inset-top)) 22px 18px}
+header.top h1{margin:0;font-size:1.35rem;line-height:1.3}
+.brand{color:var(--accent);font-weight:700;font-size:.8rem;letter-spacing:.08em;text-transform:uppercase}
+.sub{color:#cfcfcf;font-size:.9rem;margin-top:2px}
+/* Menu on phones: a strip that stays stuck to the top while you scroll. */
+nav{position:sticky;top:0;z-index:5;display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;
+  padding:10px 14px;background:var(--card);border-bottom:1px solid var(--line)}
+nav label,nav a{flex:0 0 auto;min-height:44px;display:flex;align-items:center;padding:0 14px;border-radius:10px;
+  color:var(--dark);text-decoration:none;font-weight:600;font-size:.95rem;background:var(--soft);cursor:pointer;
+  -webkit-tap-highlight-color:transparent}
+nav .all{background:transparent;border:1.5px solid var(--accent)}
+.menu-top{display:none}
+.show-btn{display:none}
+main{padding:16px;max-width:1100px;margin:0 auto}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 18px 8px;margin-bottom:16px}
+.layout-tabs section{display:none}
+#t-all:checked~.wrap section{display:block}
+#t-all:checked~.wrap .pager{display:none}
+{{TABCSS}}
+h2{margin:0 0 12px;font-size:1.3rem;padding-bottom:6px;border-bottom:3px solid var(--accent);display:inline-block}
+h3{margin:18px 0 8px;font-size:1.05rem}
+p{margin:0 0 10px;white-space:pre-wrap;overflow-wrap:anywhere}
+p.b{font-weight:700}
+p.note{color:var(--muted);font-size:.85rem}
+ul{margin:0 0 12px;padding-left:22px}
+li{margin-bottom:4px;overflow-wrap:anywhere}
+.verdict{border-radius:12px;padding:14px 16px;margin:0 0 14px;border-left:6px solid}
+.verdict.pass{background:var(--pass);border-color:var(--pass-ink)}
+.verdict.fail{background:var(--fail);border-color:var(--fail-ink)}
+.vt{font-weight:700;font-size:1.05rem}
+.vd{margin-top:4px;font-size:.95rem}
+.tbl{margin:0 0 16px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.tools input{font-size:16px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;flex:1 1 220px;max-width:360px}
+.tools button{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--soft);
+  font-size:.9rem;font-weight:600;color:var(--dark)}
+.tools .count{color:var(--muted);font-size:.85rem}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:.85rem;font-variant-numeric:tabular-nums}
+/* Tables fit the screen width (headings and cells wrap) so no column hides off to the side. */
+th{background:var(--dark);color:var(--accent);text-align:left;padding:8px 6px;font-weight:700;vertical-align:bottom;
+  overflow-wrap:anywhere;font-size:.8rem}
+.js th{cursor:pointer;user-select:none;-webkit-user-select:none}
+.js th:after{content:" \2195";color:#888;font-size:.8em}
+th.asc:after{content:" \25B2";color:var(--accent)}
+th.desc:after{content:" \25BC";color:var(--accent)}
+td{padding:8px 6px;border-top:1px solid var(--line);vertical-align:top}  /* numbers never split; words wrap at spaces */
+tbody tr:nth-child(even) td{background:var(--soft)}
+figure{margin:0 0 16px}
+figure img{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:#fff}
+.js figure img{cursor:zoom-in}
+figcaption{color:var(--muted);font-size:.85rem;margin-top:6px}
+.chart{margin:0 0 18px}
+.ctitle{font-weight:700;margin:0 0 4px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:.85rem;margin:0 0 6px}
+.legend .li{display:inline-flex;align-items:center;gap:6px}
+.plot{position:relative;border:1px solid var(--line);border-radius:10px;background:#fff;padding:6px 4px 2px}
+.plot svg{display:block;width:100%;height:auto;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.chart text{font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;fill:var(--muted)}
+.chart .grid{stroke:#ECECEC;stroke-width:1}
+.chart .axis,.chart .tick{stroke:#BDBDBD;stroke-width:1}
+.chart .zero{stroke:#333;stroke-width:1.2}
+.chart .shade{fill:#f2a600;opacity:.09}
+.chart text.shade-t{fill:#8A5A00;font-size:13px}
+.chart .xh{stroke:#555;stroke-width:1;stroke-dasharray:3 3;visibility:hidden}
+.chart .dot{stroke:#fff;stroke-width:2}
+.js .chart .bar{cursor:pointer;transition:opacity .15s}
+.chart.focus .bar{opacity:.22}
+.chart.focus .bar.hl{opacity:1;stroke:var(--dark);stroke-width:2.5}
+.tip{position:absolute;display:none;pointer-events:none;background:#fff;border:1px solid var(--line);border-radius:10px;
+  padding:8px 10px;font-size:.85rem;line-height:1.4;box-shadow:0 6px 18px rgba(0,0,0,.14);white-space:nowrap;z-index:3}
+.tip .th{font-weight:700;margin-bottom:2px}
+.tip i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.js tr[data-key]{cursor:pointer}
+/* No-script taps (jump links): value labels, highlighted bars and rows, tap-a-year boxes. */
+a.rl{color:inherit;text-decoration:none;display:block;-webkit-tap-highlight-color:transparent}
+tr[id]{scroll-margin-top:90px}
+.anc{display:block;height:0;scroll-margin-top:12px}
+tr.pin{display:none}
+tr.pin.on{display:table-row}
+tr.pin td{background:#FFF3CC!important;border-bottom:2px solid var(--accent)}
+tr.pin td:first-child{box-shadow:inset 4px 0 0 var(--accent)}
+.ptag{display:block;font-size:.7rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#8A5A00}
+tr:target td{background:#FFF3CC!important}
+tr:target td:first-child{box-shadow:inset 4px 0 0 var(--accent)}
+.chart .vl{display:none}
+.chart .vl rect{fill:#fff;stroke:#BDBDBD}
+.chart .vl text{fill:#111;font-weight:700;font-size:13px}
+.chart .hit{fill:transparent;cursor:pointer}
+.chart .sv{display:none}
+.chart .snap:target .sv{display:inline}
+.chart .snap:target .hit{fill:#000;fill-opacity:.04}
+.chart .sxh{stroke:#555;stroke-width:1;stroke-dasharray:3 3}
+.chart .sdot{stroke:#fff;stroke-width:2}
+.chart .sbox{fill:#fff;stroke:#BDBDBD}
+.chart text.shead{fill:#111;font-weight:700;font-size:13px}
+.chart text.sval{fill:#111;font-size:13px}
+.js .chart .snap{display:none}
+.js .chart .vl{display:none!important}
+tr.sel td{background:#FFF3CC!important}
+tr.sel td:first-child{box-shadow:inset 4px 0 0 var(--accent)}
+details.checks{border-radius:12px;padding:12px 16px;margin:0 0 14px}
+details.checks.pass{background:var(--pass)}
+details.checks.fail{background:var(--fail)}
+details.checks summary{font-weight:700;min-height:28px;cursor:pointer}
+details.checks li.bad{color:var(--fail-ink);font-weight:700}
+.pager{display:flex;justify-content:space-between;gap:10px;margin:18px 0 10px;padding-top:14px;border-top:1px solid var(--line)}
+.pager label{min-height:48px;display:flex;align-items:center;padding:0 16px;border-radius:12px;border:1px solid var(--line);
+  background:var(--soft);font-size:.95rem;font-weight:600;color:var(--dark);cursor:pointer}
+footer{color:var(--muted);font-size:.8rem;text-align:center;padding:10px 16px calc(28px + env(safe-area-inset-bottom));white-space:pre-wrap}
+.zoom{position:fixed;inset:0;background:#000;display:none;z-index:20;overflow:auto;-webkit-overflow-scrolling:touch;padding:72px 0 48px}
+.zoom.on{display:flex;align-items:center}
+.zoom img{display:block;max-width:none;width:100%;height:auto;margin:auto}
+.zoom button{position:fixed;top:calc(12px + env(safe-area-inset-top));right:12px;min-width:48px;min-height:48px;
+  border:0;border-radius:24px;background:#fff;color:#111;font-size:1.4rem;font-weight:700}
+.zoom .hint{position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;color:#ccc;font-size:.85rem}
+/* iPad (portrait and landscape) and bigger: the menu is pinned down the left side and never scrolls away. */
+@media (min-width:700px){
+  nav{position:fixed;top:0;bottom:0;left:0;width:calc(var(--menu) + env(safe-area-inset-left));flex-direction:column;gap:6px;
+    overflow-x:hidden;overflow-y:auto;border-bottom:0;border-right:1px solid var(--line);
+    padding:calc(16px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
+  nav label,nav a{white-space:normal;padding:10px 14px}
+  nav .all{margin-top:8px}
+  .menu-top{display:flex;align-items:center;justify-content:space-between;padding:0 0 4px 4px}
+  .menu-title{color:var(--muted);font-size:.75rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+  nav .hide-btn{min-height:36px;padding:0 10px;background:transparent;border:1px solid var(--line);font-size:.8rem;color:var(--muted)}
+  .col{margin-left:calc(var(--menu) + env(safe-area-inset-left))}
+  /* Collapsed menu: the side bar slides away and a small Menu button stays pinned top-left. */
+  #menu-hide:checked~.wrap nav{display:none}
+  #menu-hide:checked~.wrap .col{margin-left:0}
+  #menu-hide:checked~.wrap header.top{padding-left:128px}
+  #menu-hide:checked~.wrap .show-btn{display:flex;align-items:center;position:fixed;z-index:6;
+    top:calc(14px + env(safe-area-inset-top));left:calc(14px + env(safe-area-inset-left));min-height:44px;padding:0 14px;
+    border-radius:12px;background:var(--card);color:var(--dark);font-weight:700;font-size:.95rem;cursor:pointer;
+    border:1.5px solid var(--accent);box-shadow:0 4px 14px rgba(0,0,0,.18)}
+}
+/* iPad portrait: a slimmer menu leaves room for wide tables. */
+@media (min-width:700px) and (max-width:1000px){ :root{--menu:190px} nav label,nav a{font-size:.9rem;padding:8px 12px} }
+@media print{
+  nav,.pager,.tools,.zoom,.show-btn,.tip{display:none!important}
+  .layout-tabs section{display:block!important}
+  .col{margin-left:0!important}
+  section{break-inside:avoid-page;border:0}
+  .big .scroll{max-height:none}
+  body{background:#fff}
+}

@@ -15,7 +15,7 @@ wording). This file does the rest:
                      sample trade charts, data files, number checks, the zip,
                      and the headline line in dashboard/reports.json.
                      Every PDF piece is also added to <name>.html (one file,
-                     works on iPad), built by html_report.py in this folder.
+                     works on iPad), built by the html_report folder here.
 
 Example (the short version of a report script):
     import report_kit as rk
@@ -43,7 +43,7 @@ from pathlib import Path
 import pandas as pd
 
 BACKTEST_DIR = Path(__file__).resolve().parent
-# html_report.py is a copy of Claude_Projects/_shared/html-report/html_report.py
+# html_report/ (folder) is a copy of Claude_Projects/_shared/html-report/html_report/
 if str(BACKTEST_DIR) not in sys.path:
     sys.path.insert(0, str(BACKTEST_DIR))
 from html_report import HTMLReport, check as check_html
@@ -610,7 +610,7 @@ class Report:
             self.html.checks(self.checks)
         html_path = self.html.save(self.path(f"{self.name}.html"))
         html_ok, _ = check_html(html_path, quiet=True)
-        print("HTML report:", html_path.name, "ok" if html_ok else "has problems (run: python html_report.py --check)")
+        print("HTML report:", html_path.name, "ok" if html_ok else "has problems (run: python3 -m html_report --check <file>)")
         for f in method_files or [sys.argv[0]]:
             shutil.copy2(os.path.expanduser(str(f)), self.path("method"))
         zip_path = self.path(f"{self.name}.zip")

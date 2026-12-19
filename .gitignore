@@ -1,6 +1,7 @@
 .env
 venv/
 __pycache__/
+_to_delete/
 logs/
 .venv/
 .env

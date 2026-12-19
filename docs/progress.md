@@ -1,6 +1,6 @@
 # ZayaImari - Progress
 
-_Last updated: 2026-12-18_
+_Last updated: 2026-12-19_
 
 ## ✅ Done
 - [x] Strategy rules coded (`backtest/strategy.py`): trend, break of structure, zone tap, conservative entry
@@ -37,6 +37,10 @@ _Last updated: 2026-12-18_
 - [x] Report: midday filter (1A/1B/1C all pass; 1A skip 10-12 strongest: max DD $2,610 -> $1,742) and drawdown pauses A/B at 10/15/20% (1 contract: 15% A, 10% B, 15% B pass; step-up fails all) (2026-12-15)
 - [x] Return % added next to R (2026-12-18): Compare shows Total return (% of start) and a Year by year return % section (year profit / balance at start of that year); variation rows show net with %; `report_kit.summary_stats` adds `returnPct` and `pct<year>` (start_balance=10000), checked by `recount_summary`
 
+- [x] Every mentor package now includes a one-file HTML report (`<name>.html`, works on iPad, in the zip): report kit packages, the dashboard's Make package, and Compare packages (Dec 19)
+- [x] Shared HTML builder `backtest/html_report/` v1.5.0 (copy of `_shared/html-report/html_report/`): tabs, collapsible left menu, Full summary, drawn tappable charts, bar charts linked to tables (row pops up under the chart), works in iPad previews with scripts off. Report kit: `rep.line_chart`, `rep.bar_chart`, `rk.series_colors` (Dec 19)
+- [x] #11 Split `dashboard/server.py` (16 topic files in `dashboard/parts/`) and `index.html` (`web/app.css` + 12 files in `web/js/`). Code moved, not changed: parts joined back = old files byte for byte; all 15 read-only dashboard answers identical before and after; all 6 tabs show the same text (Dec 19)
+
 ## 🔄 In Progress
 - [x] Midday work committed and pushed (2026-12-15)
 - [x] Scaling in built into the bot (SCALE_IN_STOP / SCALE_IN_EXIT, off by default) and tested: all 6 versions made less than 1 contract and none passed (report 2026-12-15 Scaling into winners)
@@ -56,7 +60,6 @@ _Last updated: 2026-12-18_
 - [ ] If a sizing approach is chosen: build it into the bot as a setting (with a contract cap and any peak-based limit)
 - [ ] Turn the mentor's top-down framework into rules and test it the same way (one filter at a time, pass rule set first)
 - [ ] Real MNQ data test of 12 Touch: on hold (Sol said no to Databento for now; other options: FirstRate Data, AMP Rithmic history)
-- [ ] #11 from the improvement list: split `dashboard/server.py` and `index.html` into smaller files (big restructure, re-run all checks after)
 - [ ] Update `backtest/market_days.py` with each year's early-close days
 - [ ] Supply & Demand: review sample trades with mentor on TradingView
 - [ ] Later: build the live paper-trading bot (`broker/`, `data_feed/`, `risk/`)

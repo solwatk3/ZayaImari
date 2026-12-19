@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="generator" content="html_report.py {{VERSION}}">
+<title>{{TITLE}}</title>
+<style>
+{{STYLE}}
+</style>
+</head>
+<body class="layout-{{LAYOUT}}">
+{{RADIOS}}<input type="checkbox" class="menur" id="menu-hide" aria-label="Hide the menu">
+<div class="wrap">
+<nav aria-label="Sections"><div class="menu-top"><span class="menu-title">Sections</span><label for="menu-hide" class="hide-btn" title="Hide the menu">&#171; Hide</label></div>{{NAV}}</nav>
+<label for="menu-hide" class="show-btn" title="Show the menu">&#9776; Menu</label>
+<div class="col">
+<header class="top">{{BRAND}}<h1>{{TITLE}}</h1>{{SUB}}</header>
+<main>{{BODY}}</main>
+{{FOOT}}
+</div>
+</div>
+<div class="zoom" id="zoom"><button type="button" aria-label="Close">&#215;</button><img alt=""><div class="hint">Pinch to zoom. Tap X to close.</div></div>
+<script>
+{{SCRIPT}}
+</script>
+</body>
+</html>
