@@ -55,8 +55,10 @@ def pick_days(trades, skipped, log, first, last):
     picks = {}
     for d in inside(trades["day"] if len(trades) else [])[:3]:
         picks.setdefault(d, []).append("trade")
-    for d in inside(skipped["day"] if len(skipped) else [])[:1]:
+    for d in inside(skipped.loc[skipped["reason"] == "cost", "day"] if len(skipped) else [])[:1]:
         picks.setdefault(d, []).append("cost-filter skip")
+    for d in inside(skipped.loc[skipped["reason"] == "slope", "day"] if len(skipped) else [])[:1]:
+        picks.setdefault(d, []).append("slope-filter stop")
     armed = set(log.loc[log["kind"] == "armed", "day"])
     traded = set(trades["day"]) if len(trades) else set()
     skipd = set(skipped["day"]) if len(skipped) else set()
@@ -115,12 +117,12 @@ def draw_day(day, c5d, c1h, day_log, day_trades, out_path, reasons):
     # Armed levels: a line from the break to where the level ended (label in the margin).
     for r in lg[lg["kind"] == "armed"].itertuples():
         later = lg[(lg["idx"] > r.idx) & (lg["price"] == r.price) & (lg["side"] == r.side)
-                   & lg["kind"].isin(["expired", "skipped", "entry"])]
+                   & lg["kind"].isin(["expired", "skipped", "slope", "entry"])]
         end_i = int(later["idx"].iat[0]) if len(later) else len(d5) - 1
         how = later["kind"].iat[0] if len(later) else "open"
         ax.hlines(r.price, r.idx - 0.4, end_i + 0.4, color=LEVEL, lw=1.6,
                   linestyle="-" if how == "entry" else "--")
-        label = {"expired": "expired", "skipped": "skipped (cost)", "entry": "entry", "open": ""}[how]
+        label = {"expired": "expired", "skipped": "skipped (cost)", "slope": "ended (slope)", "entry": "entry", "open": ""}[how]
         margin.append((r.price, f"level {r.price:.2f} {label}".strip(), LEVEL))
 
     # Pullback candle: a navy outline around the whole candle (no letter on the level line).
@@ -204,7 +206,7 @@ def main():
     all_t, all_s, all_l, md = [], [], [], []
     md.append("# Nia 2.0 - Hand-check days\n")
     md.append("Not the test. These days show what the code saw and did, to check it against "
-              "`docs/nia-2-rulebook.md` before the one full run.\n")
+              "`docs/nia-2-rulebook-v1.1.md` before the one full run.\n")
     md.append("Days picked by a fixed rule (see `backtest/nia_handcheck.py`). Times are Central. "
               "A log line's time is when the candle CLOSED; (candle HH:MM) is when it started.\n")
 
@@ -214,7 +216,8 @@ def main():
         all_t.append(trades); all_s.append(skipped); all_l.append(log)
         picks = pick_days(trades, skipped, log, first, last)
         md.append(f"\n## Window {first} to {last}\n")
-        md.append(f"- Trades: {len(trades)} | skipped by cost filter: {len(skipped)} | "
+        md.append(f"- Trades: {len(trades)} | skipped by cost filter: {(skipped['reason'] == 'cost').sum() if len(skipped) else 0} | "
+                  f"ended by slope filter: {(skipped['reason'] == 'slope').sum() if len(skipped) else 0} | "
                   f"days picked: {len(picks)}\n")
         for day, reasons in picks.items():
             c5d = c5[c5["day"] == day]

@@ -21,6 +21,7 @@ PINS_FILE = os.path.join(DASH_DIR, "pins.json")               # settings pinned 
 DEFAULT_PINS = {
     "ema": ["ENTRY_MODE", "RETEST_WINDOW_CANDLES", "TRADE_DIRECTION", "TAKE_PROFIT_AT_R", "TRAIL_START_AT_R", "BREAKEVEN_AT_R",
             "MAX_STOP_POINTS", "DAILY_LOSS_LIMIT", "TIMEFRAME_MINUTES"],
+    "nia": ["TEST_MODE", "SLOPE_MIN", "STOP_ATR", "TARGET_R", "MAX_COST_SHARE", "MAX_TRADES_PER_DAY"],
     "sd": ["ENTRY_TYPE", "A_PLUS_ONLY", "TRADE_WINDOW_START", "TRADE_WINDOW_END", "RISK_PER_TRADE_PCT",
            "MAX_TRADES_PER_DAY", "MOVE_STOP_TO_BREAKEVEN", "TIMEFRAME_MINUTES"],
 }
@@ -50,6 +51,17 @@ STRATEGIES = {
         "stars": os.path.join(DASH_DIR, "stars-ema.json"),
         "review": os.path.join(PROJECT_DIR, "docs", "mentor-review-ema.md"),
         "minutes": 1,
+    },
+    "nia": {
+        "name": "Nia 2.0",
+        "folder": "Nia 2.0",                     # mentor-packages/Nia 2.0/
+        "detail": "5-min setups, 1-min fills, MNQ (QQQ stand-in)",
+        "settings": os.path.join(BACKTEST_DIR, "nia_settings.py"),
+        "script": "nia_backtest.py",
+        "prefix": "nia_trades_",                 # results/nia_trades_MNQ.csv
+        "stars": os.path.join(DASH_DIR, "stars-nia.json"),
+        "review": os.path.join(PROJECT_DIR, "docs", "mentor-review-nia.md"),
+        "minutes": 5,
     },
 }
 

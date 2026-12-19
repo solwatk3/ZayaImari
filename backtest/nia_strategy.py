@@ -1,7 +1,7 @@
 """
 nia_strategy.py
 
-Nia 2.0: the rules from the signed rulebook (docs/nia-2-rulebook.md, v1.0),
+Nia 2.0: the rules from the signed rulebook (docs/nia-2-rulebook-v1.1.md, v1.1),
 turned into code. Section numbers in the comments point to the rulebook.
 
 The idea in one sentence: trade only with a clear 1-hour trend. When price
@@ -32,6 +32,16 @@ import nia_settings as s
 from market_days import is_early_close
 
 TICK = s.TICK_SIZE
+
+# The two saved 1-minute files that together cover 2016-2026: (start, end) as in
+# each file's name. Kept here, not in nia_settings.py, because it is plumbing,
+# not a rule (and the dashboard's settings screen only handles plain values).
+DATA_FILES = [("2016-01-01", "2020-12-31"), ("2021-01-01", "2026-12-06")]
+
+# EST_COST is typed as a plain number (so the dashboard can show it); make sure
+# it still equals commission in and out plus 1 tick of slippage in and out.
+assert abs(s.EST_COST - (2 * s.COMMISSION_PER_SIDE + 2 * s.SLIPPAGE_TICKS * TICK * s.POINT_VALUE)) < 1e-9, \
+    "EST_COST in nia_settings.py no longer matches the commission and slippage settings"
 
 
 # ---------------------------------------------------------------------------
@@ -68,7 +78,7 @@ def load_minutes(start=None, end=None):
     start / end ("YYYY-MM-DD") limit which days are kept; leave them out for all."""
     from data_loader import load_candles      # only needed when reading the files
     parts = []
-    for a, b in s.DATA_FILES:
+    for a, b in DATA_FILES:
         # Skip a file that cannot hold any day we want (saves time on short tests).
         if (end and end < a) or (start and start > b):
             continue
@@ -121,6 +131,16 @@ def add_atr(c5):
         for i in range(n, len(tr)):
             atr[i] = (atr[i - 1] * (n - 1) + tr[i]) / n   # Wilder smoothing
     c5["atr"] = atr
+    return c5
+
+
+def add_slope(c5):
+    """Adds the slope filter value (v1.1, rulebook section 3): how far the 50 EMA
+    of the 5-minute closes moved over the last 12 candles, divided by the ATR.
+    Positive = rising, negative = falling. Needs add_atr() first.
+    Uses only this candle and earlier ones, so it is known at the candle's close."""
+    ema = c5["close"].ewm(span=s.SLOPE_EMA, adjust=False).mean()
+    c5["slope"] = (ema - ema.shift(s.SLOPE_CANDLES)) / c5["atr"]
     return c5
 
 
@@ -190,8 +210,11 @@ def hour_trends(c1h):
         struct = "up" if raw_up else "down" if raw_down else "none"
 
         # Chop check on the last 8 completed candles (needs 8 to exist).
+        # Version 1.1 turns this off (CHOP_FILTER = False): the trend is the swings only.
         n = s.CHOP_CANDLES
-        if i >= n - 1:
+        if not s.CHOP_FILTER:
+            ov, final = np.nan, struct
+        elif i >= n - 1:
             ov = np.mean([_overlap(h[x - 1], l[x - 1], h[x], l[x]) for x in range(i - n + 2, i + 1)])
             final = "chop" if ov >= s.CHOP_OVERLAP else struct
         else:
@@ -280,6 +303,7 @@ def run_day(day, c5d, mins_d, c1h, prev_day):
     c5d = c5d[c5d["start"].dt.strftime("%H:%M") < s.CLOSE_ALL].reset_index(drop=True)
     o, h, l, c = (c5d[x].to_numpy() for x in ("open", "high", "low", "close"))
     atr = c5d["atr"].to_numpy()
+    slope = c5d["slope"].to_numpy()
     k = s.SWING_SIDE
     trades, skipped, log = [], [], []
 
@@ -367,9 +391,17 @@ def run_day(day, c5d, mins_d, c1h, prev_day):
                 base = dict(day=day, direction=name, level=a["level"], break_time=hhmm(c5d["start"].iat[a["brk"]]),
                             pullback_time=hhmm(c5d["start"].iat[a["pull"]]), confirm_time=hhmm(c5d["start"].iat[i]),
                             entry_time=entry_time, atr=round(atr[i], 4), stop_points=dist, risk_usd=risk_usd,
-                            est_cost=round(s.EST_COST, 2), cost_pct=round(100 * cost_share, 1), trend_1h=trend)
+                            est_cost=round(s.EST_COST, 2), cost_pct=round(100 * cost_share, 1), trend_1h=trend,
+                            slope=round(slope[i], 4))
+                # Slope filter (v1.1): checked at the close of the confirmation candle.
+                if not d * slope[i] >= s.SLOPE_MIN:
+                    skipped.append(dict(base, reason="slope"))
+                    note(i, f"{name} ended by the slope filter: 50 EMA slope {slope[i]:+.2f} "
+                            f"(needs {'+' if d > 0 else '-'}{s.SLOPE_MIN:.2f} or more in the trade direction)",
+                         "slope", a["level"], d)
+                    continue
                 if cost_share > s.MAX_COST_SHARE:
-                    skipped.append(base)
+                    skipped.append(dict(base, reason="cost"))
                     note(i, f"{name} SKIPPED by cost filter: stop {dist:.2f} pts = ${risk_usd:.2f} risk, "
                             f"cost $2.22 = {100 * cost_share:.1f}% (limit 10%)", "skipped", a["level"], d)
                     continue
@@ -449,7 +481,7 @@ def run_test(minutes, first_day=None, last_day=None):
     only to warm up the ATR and the 1-hour trend.
     Returns (trades table, skipped table, log table, 5-minute candles, 1-hour candles)."""
     c5, c1h = make_candles(minutes)
-    c5 = add_atr(c5)
+    c5 = add_slope(add_atr(c5))
     c1h = hour_trends(c1h)
     daily = minutes.groupby("day").agg(high=("high", "max"), low=("low", "min"), close=("close", "last"))
     days = list(daily.index)

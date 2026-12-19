@@ -17,5 +17,8 @@
  "2026-12-15 Scaling into winners": "All 6 scaling-in versions made less than 1 contract. Set aside.",
  "2026-12-16 Step-up, midday filter and drawdown ladder": "Step-up + 1A: +$14,963, DD $3,976 (3 of 4 targets). Ladder cut profit far more than drawdown.",
  "2026-12-16 Losing months, 2021 and 2023 breakdown": "1A +42.3R (0.07R per trade); 2022 = 54% of R; best 20 trades = 94% of R.",
- "2026-12-18 Untested years 2016-2020": "FAILED validation: original -37.6R (PF 0.88), 1 of 5 years up; 1A -41.0R. ~0R after costs over 11 years."
+ "2026-12-18 Untested years 2016-2020": "FAILED validation: original -37.6R (PF 0.88), 1 of 5 years up; 1A -41.0R. ~0R after costs over 11 years.",
+ "2026-12-18 SKILL TRIAL delete me": "SKILL TRIAL - delete this folder in Finder, then: git restore dashboard/reports.json",
+ "2026-12-18 Hand-check and v1.1 proposal": "Nia 2.0 v1.1 proposal: overlap chop (blocked 76.5% of 8:35-11:25) replaced by the tested 5-min EMA slope 0.83; mornings open 24% -> 34%. No results yet.",
+ "2026-12-18 Nia 2.0 v1.1 full test 2016-2026": "FAILED 2 of 4: Nia 2.0 v1.1 Test A +9.91R over 180 trades (+0.055R/trade, needed +0.20R), 6 of 11 years up; 62% closed at 11:30. Test B worse."
 }

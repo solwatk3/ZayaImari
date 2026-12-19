@@ -1,6 +1,6 @@
 # Nia 2.0 Rulebook - Version 1.1
 
-**Status:** DRAFT, waiting for Sol and J to sign. Once signed, this file is frozen. Any change after sign-off becomes Version 1.2 with the reason written down.
+**Status:** SIGNED by Sol and J on 2026-12-18. Once signed, this file is frozen. Any change after sign-off becomes Version 1.2 with the reason written down.
 **Date:** 2026-12-18
 **Replaces:** Version 1.0 (`nia-2-rulebook.md`, signed 2026-12-18, kept unchanged as the record). Version 1.0 was never run on the full period.
 **What this is:** A starting idea to test, not a proven strategy.
@@ -171,23 +171,23 @@ Whatever the result, the next step is **forward paper trading**, then real MNQ d
 
 ---
 
-## 🧩 12. Readings of unclear rules (found while coding, confirm at sign-off)
+## 🧩 12. Readings of unclear rules (found while coding, confirmed at sign-off)
 
-- [ ] **Test B entries:** Test B uses exactly the same entries as Test A. The daily limits (3 trades, 2 losses in a row, -2R) follow Test A.
-- [ ] **One break per level:** a 5-minute swing level can only break once a day. A break while the trend is wrong, or while a trade is open, uses that level up.
-- [ ] **Most recent swing:** only the most recently confirmed swing high (or low) can be broken.
-- [ ] **Small breaks count:** a close 1 tick past the level is a break.
-- [ ] **Reversal:** it only happens when the trend was on. The "newer" swing high and swing low must both be confirmed after the reversal close.
-- [ ] **ATR for checks:** the pullback and the "closed more than 0.5 x ATR past the level" checks use the ATR at that candle's close.
-- [ ] **After a trade:** a new break must come from a 5-minute candle that starts after the candle holding the exit.
-- [ ] **Price R vs net R:** price R is measured from the stop, target or 11:30 price before exit slippage (so a breakeven exit is 0R). Net R and net dollars include exit slippage and commission.
+- [x] **Test B entries:** Test B uses exactly the same entries as Test A. The daily limits (3 trades, 2 losses in a row, -2R) follow Test A.
+- [x] **One break per level:** a 5-minute swing level can only break once a day. A break while the trend is wrong, or while a trade is open, uses that level up.
+- [x] **Most recent swing:** only the most recently confirmed swing high (or low) can be broken.
+- [x] **Small breaks count:** a close 1 tick past the level is a break.
+- [x] **Reversal:** it only happens when the trend was on. The "newer" swing high and swing low must both be confirmed after the reversal close.
+- [x] **ATR for checks:** the pullback and the "closed more than 0.5 x ATR past the level" checks use the ATR at that candle's close.
+- [x] **After a trade:** a new break must come from a 5-minute candle that starts after the candle holding the exit.
+- [x] **Price R vs net R:** price R is measured from the stop, target or 11:30 price before exit slippage (so a breakeven exit is 0R). Net R and net dollars include exit slippage and commission.
 
 ---
 
 ## ✍️ Sign-off
 
-- [ ] J: slope check at the close of the confirmation candle confirmed
+- [x] J: slope check at the close of the confirmation candle confirmed (2026-12-18)
 - [x] Sol: trade count bar stays at 150 (2026-12-18)
-- [ ] J and Sol: section 12 readings confirmed
-- [ ] Sol: approved
-- [ ] J: approved
+- [x] J and Sol: section 12 readings confirmed as written (2026-12-18)
+- [x] Sol: approved (2026-12-18)
+- [x] J: approved (2026-12-18)

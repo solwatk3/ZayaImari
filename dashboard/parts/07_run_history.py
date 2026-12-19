@@ -35,7 +35,8 @@ def archive_run(st, rid):
     os.makedirs(dest, exist_ok=True)
     for f in os.listdir(RESULTS_DIR):
         if (f.endswith(".csv") and (f.startswith(st["prefix"]) or (st["key"] == "ema" and f.startswith("ema_daily_")))) \
-                or (st["key"] == "ema" and f.startswith("ema_skipped_") and f.endswith(".json")):
+                or (st["key"] == "ema" and f.startswith("ema_skipped_") and f.endswith(".json")) \
+                or (st["key"] == "nia" and f.startswith("nia_skipped_") and f.endswith(".csv")):
             shutil.copy2(os.path.join(RESULTS_DIR, f), os.path.join(dest, f))   # copy2 keeps the file times
     saved = sorted(os.listdir(os.path.join(ARCHIVE_DIR, st["key"])))          # ids sort oldest first
     for old in saved[:-KEEP_RUNS]:

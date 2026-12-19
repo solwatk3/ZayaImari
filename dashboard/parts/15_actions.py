@@ -99,6 +99,9 @@ def act_trade_chart(body):
         minutes = 5
     if st["key"] == "ema":
         table = load_ema_candles(symbol, st, minutes, date)
+    elif st["key"] == "nia":
+        # Nia trades are MNQ-sized too: use the same MNQ candles (and EMA lines) as EMA Cross.
+        table = load_ema_candles(symbol, get_strategy({"strategy": "ema"}), minutes, date)
     else:
         table = load_candles(symbol, minutes, date)
     trade = dict(trade, barMinutes=minutes)    # the chart says how long each bar is
@@ -106,9 +109,10 @@ def act_trade_chart(body):
     candles = [[ts.strftime("%H:%M"), float(o), float(h), float(lo), float(c)]
                for ts, o, h, lo, c in zip(day["timestamp"], day["open"], day["high"], day["low"], day["close"])]
     lines = {}
-    if st["key"] == "ema":
+    if st["key"] in ("ema", "nia"):
         # One value per candle for each line drawn over the candles.
-        for col in ("ema_fast", "ema_mid", "ema_slow", "vwap"):
+        # Nia shows only the 50 EMA (its slope filter uses it).
+        for col in (("ema_fast", "ema_mid", "ema_slow", "vwap") if st["key"] == "ema" else ("ema_slow",)):
             lines[col] = [None if pd.isna(v) else round(float(v), 2) for v in day[col]]
     return {"trade": trade, "candles": candles, "lines": lines}
 
