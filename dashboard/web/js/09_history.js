@@ -73,7 +73,7 @@
       var pkgs = (r.packages || []).map(function (p, j) {
         return '<div class="pkg-row" style="margin-top:0"><span>&#128230; ' + esc(p.name) + '</span>' +
           '<button class="small" onclick="openSavedPackage(' + i + ',' + j + ',\'pdf\')">Open PDF</button>' +
-          '<button class="small" onclick="openSavedPackage(' + i + ',' + j + ',\'zip\')">Show in Finder</button></div>';
+          '<button class="small" onclick="openSavedPackage(' + i + ',' + j + ',\'folder\')">Show in Finder</button></div>';
       }).join('') || '<span class="sub">None yet</span>';
       html += '<tr class="hdetail" data-for="' + i + '"' + (open ? '' : ' style="display:none"') + '><td colspan="6"><div class="hd-grid">' +
         '<b>Why</b><div>' + (esc(r.note) || '<span class="sub">No note</span>') + '</div>' +
@@ -236,7 +236,7 @@
   // History: open a package made from a past run.
   function openSavedPackage(i, j, which) {
     var p = D.history.runs[i].packages[j];
-    api('openPackage', { which: which, zip: p.zip }).catch(function (e) { showMsg('err', e.message); });
+    api('openPackage', { which: which, pdf: p.pdf }).catch(function (e) { showMsg('err', e.message); });
   }
 
   // History: delete one run, after a clear "are you sure".

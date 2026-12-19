@@ -92,7 +92,6 @@ def draw_day(day, c5d, c1h, day_log, day_trades, out_path, reasons):
         tr = ns.trend_at(c1h, row["end"])
         ax.add_patch(plt.Rectangle((i - 0.5, band_y), 1, pad * 0.6, color=TREND_COLOR[tr], lw=0,
                                    hatch="///" if tr == "chop" else None, alpha=0.9))
-    ax.text(-0.8, band_y + pad * 0.3, "1h trend ", fontsize=8, color="#555555", va="center", ha="right")
 
     # Candles.
     for i, r in d5.iterrows():
@@ -102,13 +101,18 @@ def draw_day(day, c5d, c1h, day_log, day_trades, out_path, reasons):
                                    max(abs(r["close"] - r["open"]), 0.1), color=col, alpha=0.75))
 
     lg = day_log[day_log["idx"] < len(d5)]
-    # Confirmed swings: small violet triangles at the swing candle.
+    # Confirmed swings: small violet triangles just past the wick tip, so they never sit on the candle.
     for r in lg[lg["kind"] == "swing"].itertuples():
         swing_i = int(r.idx) - 2
-        ax.plot(swing_i, r.price, marker="v" if r.side > 0 else "^", color=LEVEL, ms=7,
+        ax.plot(swing_i, r.price + r.side * pad * 0.2, marker="v" if r.side > 0 else "^", color=LEVEL, ms=6,
                 markeredgecolor="white", zorder=5)
 
-    # Armed levels: a line from the break to where the level ended.
+    # Text never goes on the candles. Price labels go in a margin on the right,
+    # trade details go in a line under the chart.
+    margin = []                     # (price, text, color) for the right margin
+    info = []                       # lines of trade details under the chart
+
+    # Armed levels: a line from the break to where the level ended (label in the margin).
     for r in lg[lg["kind"] == "armed"].itertuples():
         later = lg[(lg["idx"] > r.idx) & (lg["price"] == r.price) & (lg["side"] == r.side)
                    & lg["kind"].isin(["expired", "skipped", "entry"])]
@@ -116,15 +120,15 @@ def draw_day(day, c5d, c1h, day_log, day_trades, out_path, reasons):
         how = later["kind"].iat[0] if len(later) else "open"
         ax.hlines(r.price, r.idx - 0.4, end_i + 0.4, color=LEVEL, lw=1.6,
                   linestyle="-" if how == "entry" else "--")
-        label = {"expired": "expired", "skipped": "SKIPPED (cost)", "entry": "entry", "open": ""}[how]
-        ax.text(r.idx - 0.4, r.price, f"{'long' if r.side > 0 else 'short'} level {r.price:.2f} {label}",
-                fontsize=7.5, color=LEVEL, va="bottom", ha="left",
-                bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.8))
-    # Pullback (P) and the start of a confirmation that led to entry (C).
+        label = {"expired": "expired", "skipped": "skipped (cost)", "entry": "entry", "open": ""}[how]
+        margin.append((r.price, f"level {r.price:.2f} {label}".strip(), LEVEL))
+
+    # Pullback candle: a navy outline around the whole candle (no letter on the level line).
     for r in lg[lg["kind"] == "pullback"].itertuples():
-        y = d5["low"].iat[int(r.idx)] if r.side > 0 else d5["high"].iat[int(r.idx)]
-        ax.text(r.idx, y - r.side * pad * 0.25, "P", ha="center", va="top" if r.side > 0 else "bottom",
-                fontsize=9, fontweight="bold", color=NAVY)
+        i = int(r.idx)
+        ax.add_patch(plt.Rectangle((i - 0.48, d5["low"].iat[i] - pad * 0.04), 0.96,
+                                   d5["high"].iat[i] - d5["low"].iat[i] + pad * 0.08,
+                                   fill=False, ec=NAVY, lw=1.4, ls="--", zorder=6))
 
     # Trades: entry, stop (red = loss level), target (green = profit level), exits.
     def ix(ts):
@@ -137,35 +141,55 @@ def draw_day(day, c5d, c1h, day_log, day_trades, out_path, reasons):
         ax.hlines(t.stop_price, i1 - 0.5, xa + 0.5, color=DOWN, lw=1.3)
         ax.hlines(t.target_price, i1 - 0.5, xa + 0.5, color=UP, lw=1.3)
         ax.hlines(t.entry_price, i1 - 0.5, xa + 0.5, color=NAVY, lw=1, linestyle=":")
-        ax.annotate("", xy=(i1, t.entry_price), xytext=(i1, t.entry_price - d * pad * 0.9),
+        # Entry arrow starts outside the entry candle (below it for a buy, above for a sell).
+        tip = d5["low"].iat[i1] if d > 0 else d5["high"].iat[i1]
+        ax.annotate("", xy=(i1, tip - d * pad * 0.05), xytext=(i1, tip - d * pad * 0.6),
                     arrowprops=dict(arrowstyle="-|>", color=NAVY if d > 0 else DOWN, lw=2))
-        ax.text(i1 + 0.3, t.entry_price, f"{'BUY' if d > 0 else 'SELL'} {hhmm(t.entry_time)} {t.entry_price:.2f}",
-                fontsize=8, color="white", va="center",
-                bbox=dict(boxstyle="round,pad=0.25", fc=NAVY if d > 0 else DOWN, ec="none"))
-        col = UP if t.A_net_usd > 0 else DOWN
-        ax.text(xa + 0.6, t.A_exit_fill, f"A: {t.A_exit_reason} {t.A_net_R:+.2f}R", fontsize=8,
-                color="white", va="center", bbox=dict(boxstyle="round,pad=0.25", fc=col, ec="none"))
-        ax.plot(xb, t.B_exit_fill, marker="o", ms=9, mfc="none", mec=UP if t.B_net_usd > 0 else DOWN, mew=2)
-        ax.text(xb + 0.6, t.B_exit_fill - d * pad * 0.35, f"B: {t.B_exit_reason} {t.B_net_R:+.2f}R",
-                fontsize=7.5, color=UP if t.B_net_usd > 0 else DOWN)
+        # Exits: filled dot = Test A, hollow ring = Test B, both just right of the exit candle.
+        ax.plot(xa + 0.75, t.A_exit_fill, marker="o", ms=7, color=UP if t.A_net_usd > 0 else DOWN, zorder=7)
+        ax.plot(xb + 0.75, t.B_exit_fill, marker="o", ms=12, mfc="none", mec=UP if t.B_net_usd > 0 else DOWN,
+                mew=1.6, zorder=7)
+        margin += [(t.entry_price, f"{'BUY' if d > 0 else 'SELL'} {t.entry_price:.2f}", NAVY if d > 0 else DOWN),
+                   (t.stop_price, f"stop {t.stop_price:.2f}", DOWN),
+                   (t.target_price, f"2R target {t.target_price:.2f}", UP)]
+        # Plain words for how each test ended. "\\$" keeps matplotlib from reading $ as math.
+        how = {"target": "hit 2R target", "stop": "stopped out", "breakeven": "breakeven stop", "11:30": "closed"}
+        info.append(f"{'BUY' if d > 0 else 'SELL'} {hhmm(t.entry_time)} at {t.entry_price:.2f}   |   "
+                    f"Test A: {how[t.A_exit_reason]} at {hhmm(t.A_exit_time)}, {t.A_net_R:+.2f}R ({t.A_net_usd:+.2f} \\$)   |   "
+                    f"Test B: {how[t.B_exit_reason]} at {hhmm(t.B_exit_time)}, {t.B_net_R:+.2f}R ({t.B_net_usd:+.2f} \\$)")
+
+    # Right margin: room for labels, spread apart so none overlap.
+    ax.set_xlim(-1, len(d5) + 7)
+    ax.axvline(len(d5) - 0.3, color="#DDDDDD", lw=0.8)
+    gap = (ax.get_ylim()[1] - ax.get_ylim()[0]) * 0.045
+    placed = []
+    for price, text, color in sorted(margin):
+        y = max([price] + [p + gap for p in placed[-1:]])
+        placed.append(y)
+        ax.annotate(text, xy=(len(d5) - 0.3, price), xytext=(len(d5) + 0.2, y), fontsize=8, color=color,
+                    va="center", ha="left", arrowprops=dict(arrowstyle="-", color=color, lw=0.6))
+    if info:
+        ax.text(0, -0.2, "\n".join(info), transform=ax.transAxes, fontsize=9, color="#222222", va="top",
+                bbox=dict(boxstyle="round,pad=0.4", fc="#FAF8F5", ec="#E6E1DA"))
 
     step = 6
-    ax.set_xticks(xs[::step])
+    ax.set_xticks(xs[::step])  # times along the bottom
     ax.set_xticklabels(d5["start"].dt.strftime("%H:%M").iloc[::step])
     ax.set_title(f"Nia 2.0 hand-check  {day}  (picked for: {', '.join(reasons)})", loc="left",
                  fontsize=12, fontweight="bold", pad=26)
     ax.text(0, 1.015, "5-minute candles, MNQ prices (QQQ x 41). Top band = 1-hour trend at each candle's close. "
-            "Triangles = confirmed swings. P = pullback candle.", transform=ax.transAxes, fontsize=8.5,
+            "Triangles = confirmed swings. Dashed navy box = pullback candle.", transform=ax.transAxes, fontsize=8.5,
             color="#555555")
     handles = [Patch(color=TREND_COLOR[k], label=f"1h {k}") for k in ("up", "down", "chop", "none")]
     handles += [plt.Line2D([], [], color=LEVEL, lw=1.6, label="level that became a trade"),
                 plt.Line2D([], [], color=LEVEL, lw=1.6, ls="--", label="level that expired / was skipped"),
                 plt.Line2D([], [], color=DOWN, lw=1.3, label="stop"),
                 plt.Line2D([], [], color=UP, lw=1.3, label="2R target"),
-                plt.Line2D([], [], marker="o", mfc="none", mec="#555555", ls="", label="Test B exit")]
-    ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, -0.07), ncol=5, frameon=False, fontsize=8)
+                plt.Line2D([], [], marker="o", color="#555555", ls="", label="Test A exit"),
+                plt.Line2D([], [], marker="o", mfc="none", mec="#555555", ms=9, ls="", label="Test B exit")]
+    ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, -0.06), ncol=6, frameon=False, fontsize=8)
     fig.tight_layout()
-    fig.savefig(out_path, dpi=130, facecolor="white")
+    fig.savefig(out_path, dpi=130, facecolor="white", bbox_inches="tight")
     plt.close(fig)
 
 

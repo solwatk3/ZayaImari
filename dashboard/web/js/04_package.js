@@ -1,6 +1,6 @@
   // Dashboard script, part 4 of 12 (package).
   // The server joins all parts in number order into ONE script (/app.js), so they share every name.
-  // ---------- Mentor package (PDF + chart pictures + data, zipped) ----------
+  // ---------- Mentor package (PDF + HTML + chart pictures + data, no zip) ----------
 
   var MAX_PACKAGE_STARS = 20;   // same cap as the server: each trade chart takes a moment
 
@@ -26,10 +26,10 @@
       var n = box.value.replace(/&/g, ' and ').replace(/[^A-Za-z0-9 ._-]+/g, ' ').replace(/\s+/g, ' ').replace(/^[ ._-]+|[ ._-]+$/g, '').slice(0, 60).trim();
       return n || 'Mentor package';
     };
-    // The package is a folder (PDF, images, data) with its zip inside it.
+    // The package is a folder: the PDF and HTML to send, plus images and data.
     var preview = function () {
       var n = date + ' ' + clean();
-      document.getElementById('pkgWhere').textContent = 'mentor-packages/' + me.folder + '/' + n + '/' + n + '.zip';
+      document.getElementById('pkgWhere').textContent = 'mentor-packages/' + me.folder + '/' + n + '/';
     };
     box.oninput = preview;
     preview();
@@ -38,7 +38,7 @@
   }
 
   // Step 2: turns the charts into pictures, sends them to the server, and the
-  // server builds the PDF, images/, data/ and a .zip for the strategy on screen.
+  // server builds the PDF, the HTML, images/ and data/ for the strategy on screen (no zip).
   function buildPackage(packageName, runId) {
     var fail = function (e) { closeDialog(); showMsg('err', e.message); };
     var backTo = runId ? 'history' : 'trades';
@@ -96,17 +96,17 @@
         }).catch(fail);
       }
 
-      // 3. Send everything; the server writes the PDF and the zip.
+      // 3. Send everything; the server writes the PDF and the HTML.
       function send() {
-        openDialog('<h3>Making the mentor package</h3><p><span class="spin" style="display:inline-block;vertical-align:-2px"></span> Writing the PDF and the zip...</p>');
+        openDialog('<h3>Making the mentor package</h3><p><span class="spin" style="display:inline-block;vertical-align:-2px"></span> Writing the PDF and the HTML...</p>');
         api('makePackage', withRun({ name: packageName, charts: chartImages, trades: tradeImages })).then(function (d) {
           load();   // so History lists the new package under its run
           openDialog('<h3>Mentor package ready</h3><p>' + esc(d.message) + '</p>' +
             '<p class="sub">Inside: <b>the PDF report</b>, named after the package (summary and analysis, charts, a page per starred trade, 10 sample trades with why each was picked, settings), ' +
             '<b>images/</b> (every chart as a picture) and <b>data/</b> (spreadsheets of the trades and the settings file). ' +
-            'Send the .zip by email, text or AirDrop.</p>' +
+            'Send the PDF and the .html file by email, text or AirDrop.</p>' +
             '<div class="buttons"><button onclick="closeDialog()">Close</button><button onclick="openPackage(\'pdf\')">Open the PDF</button>' +
-            '<button class="primary" onclick="openPackage(\'zip\')">Show the zip in Finder</button></div>');
+            '<button class="primary" onclick="openPackage(\'folder\')">Show in Finder</button></div>');
         }).catch(fail);
       }
 
@@ -126,7 +126,7 @@
     }   // end of build()
   }
 
-  // Opens the newest package: 'pdf' opens the report, 'zip' shows the zip in Finder.
+  // Opens the newest package: 'pdf' opens the report, 'folder' shows it in Finder.
   function openPackage(which) {
     api('openPackage', { which: which }).catch(function (e) { showMsg('err', e.message); });
   }

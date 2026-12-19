@@ -533,7 +533,7 @@ def build_compare_html(path, d, chart_path, title, trade_groups=None, findings=N
 def act_make_compare_package(body):
     """Builds a comparison package from the runs picked on the Compare tab:
     mentor-packages/Comparisons/<date> <name>/ with <date> <name>.pdf,
-    images/, data/, and <date> <name>.zip (to send) in the same folder."""
+    <date> <name>.html, images/ and data/. No zip (Sol, Dec 18)."""
     global last_package
     try:
         import fpdf  # noqa: F401  (only checking it is installed)
@@ -599,22 +599,17 @@ def act_make_compare_package(body):
     if body.get("report"):
         findings = report_findings(d, body["runs"], check_split(body, {"start": "", "end": ""}) if body.get("split") else "")
     build_compare_pdf(pdf_path, d, chart_path, name, trade_groups, findings)
-    # The same report as one HTML file (tabs, works on an iPad), before the zip so the zip has it.
+    # The same report as one HTML file (tabs, works on an iPad).
     html_path = os.path.join(folder, name + ".html")
     build_compare_html(html_path, d, chart_path, name, trade_groups, findings)
 
-    # 4. Zip it (built next to the folder, then moved inside, like the other packages).
-    built = shutil.make_archive(folder, "zip", cmp_dir, name)
-    zip_path = os.path.join(folder, name + ".zip")
-    shutil.move(built, zip_path)
-    last_package = {"zip": zip_path, "pdf": pdf_path, "html": html_path}
+    last_package = {"pdf": pdf_path, "html": html_path}
     index = read_json(PACKAGE_INDEX, [])
     index.append({"strategy": "compare", "run": None, "runs": body["runs"], "name": name,
-                  "zip": os.path.relpath(zip_path, PACKAGES_DIR), "pdf": os.path.relpath(pdf_path, PACKAGES_DIR),
+                  "pdf": os.path.relpath(pdf_path, PACKAGES_DIR),
                   "made": datetime.now().strftime("%Y-%m-%d %H:%M")})
     write_json(PACKAGE_INDEX, index)
-    size_mb = os.path.getsize(zip_path) / 1_000_000
-    where = f"mentor-packages/Comparisons/{name}/{name}.zip"
-    return {"message": f"Comparison package ready: {where} ({size_mb:.1f} MB).", "name": name, "where": where}
+    where = f"mentor-packages/Comparisons/{name}/"
+    return {"message": f"Comparison package ready: {where} (send {name}.pdf and {name}.html).", "name": name, "where": where}
 
 

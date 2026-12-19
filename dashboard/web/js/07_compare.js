@@ -243,7 +243,7 @@
     var suggest = cmpLast.columns.map(function (c) { return c.label; }).join(' vs ').slice(0, 60);
     openDialog('<h3>Package this comparison</h3>' +
       '<p>Makes a PDF (summary, side-by-side table, profit-over-time chart, up to 6 trade charts on the same dates in every run, settings that differ), the data as CSV files, ' +
-      'and one .zip to send, in <b>mentor-packages/Comparisons/</b>.</p>' +
+      'and an HTML copy, in <b>mentor-packages/Comparisons/</b>. Send the PDF and the .html file.</p>' +
       '<label>Package name</label><input type="text" id="cmpPkgName" maxlength="60" value="' + esc(suggest) + '">' +
       '<div class="sub" style="margin-top:4px">Suggested name. Keep it or type over it. Today\'s date is added to the front.</div>' +
       '<div class="split-box" style="margin-top:12px"><label style="display:flex;gap:8px;align-items:center;margin:0">' +
@@ -285,13 +285,13 @@
         }
         next();
       }).catch(fail);
-      // 2. Send everything; the server writes the PDF and the zip.
+      // 2. Send everything; the server writes the PDF and the HTML.
       function send(images) {
-      openDialog('<h3>Making the package...</h3><p>Writing the PDF and the zip...</p>');
+      openDialog('<h3>Making the package...</h3><p>Writing the PDF and the HTML...</p>');
       api('makeComparePackage', { runs: cmpLastPicks, name: name, chart: chart, tradeCharts: images, report: report, split: split }).then(function (d) {
         openDialog('<h3>Comparison package ready</h3><p>' + esc(d.message) + '</p>' +
           '<div class="buttons"><button onclick="closeDialog()">Close</button>' +
-          '<button onclick="openPackage(\'zip\')">Show in Finder</button>' +
+          '<button onclick="openPackage(\'folder\')">Show in Finder</button>' +
           '<button class="primary" onclick="openPackage(\'pdf\')">Open PDF</button></div>');
       }).catch(fail);
       }

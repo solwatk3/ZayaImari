@@ -134,7 +134,7 @@ def history(st):
         r = dict(r, id=run_id(r))
         r["canPackage"] = run_folder(st, r, current) is not None
         r["packages"] = [p for p in made if p.get("run") == r["id"]
-                         and os.path.exists(os.path.join(PACKAGES_DIR, p["zip"]))]
+                         and os.path.exists(os.path.join(PACKAGES_DIR, p["pdf"]))]   # found by its PDF
         shown.append(r)
     return {"runs": shown, "runsThisWeek": len(recent),
             "tweaksThisWeek": len(tweaks), "warnAt": TWEAK_WARNING_RUNS}

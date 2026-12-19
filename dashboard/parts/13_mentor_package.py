@@ -1,6 +1,6 @@
-# Part 13 of the dashboard server: Mentor package (PDF + images + data, zipped).
+# Part 13 of the dashboard server: Mentor package (PDF + HTML + images + data, no zip).
 # All parts share one set of names (server.py loads them in order), so code here can use any other part's functions.
-# ==================== Mentor package (PDF + images + data, zipped) ====================
+# ==================== Mentor package (PDF + HTML + images + data, no zip) ====================
 
 PACKAGES_DIR = os.path.join(PROJECT_DIR, "mentor-packages")   # gitignored
 MAX_PACKAGE_STARS = 20               # starred trade charts per package (each one takes a moment)
@@ -447,7 +447,7 @@ def run_settings(st, entry):
 def act_make_package(body):
     """Builds a mentor package for the strategy on screen:
     mentor-packages/<strategy>/<date> <name>/ with <date> <name>.pdf,
-    images/ and data/, plus <date> <name>.zip (to send) in the same folder."""
+    <date> <name>.html, images/ and data/. No zip (Sol, Dec 18): send the PDF and HTML as they are."""
     global last_package
     st, run_dir, run_entry = run_context(body)
     try:
@@ -540,29 +540,22 @@ def act_make_package(body):
     pdf_path = os.path.join(folder, name + ".pdf")
     build_pdf(pdf_path, st, res, run_entry, starred, trade_images, chart_images, settings_list,
               analysis, samples, name)
-    # The same report as one HTML file (tabs, works on an iPad), before the zip so the zip has it.
+    # The same report as one HTML file (tabs, works on an iPad).
     html_path = os.path.join(folder, name + ".html")
     build_html(html_path, st, res, run_entry, starred, trade_images, chart_images, settings_list,
                analysis, samples, name)
 
-    # 5. Zip the folder so it is one file to send.
-    # The zip is built next to the folder first (so it cannot end up inside
-    # itself), then moved INTO the folder: everything for one package in one place.
-    built = shutil.make_archive(folder, "zip", strat_dir, name)
-    zip_path = os.path.join(folder, name + ".zip")
-    shutil.move(built, zip_path)
-    last_package = {"zip": zip_path, "pdf": pdf_path, "html": html_path}
+    last_package = {"pdf": pdf_path, "html": html_path}
     # Remember it, so History can list it under its run.
     index = read_json(PACKAGE_INDEX, [])
     index.append({"strategy": st["key"], "run": run_id(run_entry) if run_entry else None, "name": name,
-                  "zip": os.path.relpath(zip_path, PACKAGES_DIR), "pdf": os.path.relpath(pdf_path, PACKAGES_DIR),
+                  "pdf": os.path.relpath(pdf_path, PACKAGES_DIR),
                   "made": datetime.now().strftime("%Y-%m-%d %H:%M")})
     write_json(PACKAGE_INDEX, index)
-    size_mb = os.path.getsize(zip_path) / 1_000_000
     note = f" Only the first {MAX_PACKAGE_STARS} starred trades fit in one package." if len(stars) > MAX_PACKAGE_STARS else ""
-    where = f"mentor-packages/{st['folder']}/{name}/{name}.zip"
-    return {"message": f"Package ready: {where} ({size_mb:.1f} MB).{note}",
-            "name": name, "where": where, "sizeMb": round(size_mb, 1)}
+    where = f"mentor-packages/{st['folder']}/{name}/"
+    return {"message": f"Package ready: {where} (send {name}.pdf and {name}.html).{note}",
+            "name": name, "where": where}
 
 
 def act_sample_trades(body):
@@ -583,24 +576,26 @@ def act_run_results(body):
 
 
 def act_open_package(body):
-    """Shows a package's zip in Finder, or opens its PDF. With "zip" given
-    (a package listed in History) it opens that one, otherwise the newest."""
+    """Shows a package in Finder ("folder": its PDF picked inside its folder) or
+    opens its PDF ("pdf"). With "pdf" given in the body (a package listed in
+    History) it opens that one, otherwise the newest. Packages are found by
+    their PDF, so ones made back when packages had a zip still work."""
     which = body.get("which")
-    if which not in ("zip", "pdf"):
+    if which not in ("folder", "pdf"):
         raise ValueError("Unknown button.")
-    if body.get("zip"):
+    if body.get("pdf"):
         # Only packages the dashboard made (listed in packages.json) can be opened.
-        pkg = next((p for p in read_json(PACKAGE_INDEX, []) if p["zip"] == body["zip"]), None)
+        pkg = next((p for p in read_json(PACKAGE_INDEX, []) if p["pdf"] == body["pdf"]), None)
         if pkg is None:
             raise ValueError("That package is not on this Mac anymore.")
-        path = os.path.join(PACKAGES_DIR, pkg[which])
+        path = os.path.join(PACKAGES_DIR, pkg["pdf"])
     elif last_package:
-        path = last_package[which]
+        path = last_package["pdf"]
     else:
         raise ValueError("Make a package first.")
     if not os.path.exists(path):
         raise ValueError("That package is not on this Mac anymore.")
-    run(["open", "-R", path] if which == "zip" else ["open", path])
+    run(["open", "-R", path] if which == "folder" else ["open", path])
     return {"message": "Opened."}
 
 

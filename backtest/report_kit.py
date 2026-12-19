@@ -12,7 +12,7 @@ wording). This file does the rest:
 - Report.line_chart() / Report.bar_chart(): one call makes the PDF picture AND the
                      drawn, tappable chart in the HTML, from the same numbers
 - Report:            the package itself: folder layout, PDF pages and tables,
-                     sample trade charts, data files, number checks, the zip,
+                     sample trade charts, data files, number checks (no zip),
                      and the headline line in dashboard/reports.json.
                      Every PDF piece is also added to <name>.html (one file,
                      works on iPad), built by the html_report folder here.
@@ -37,7 +37,6 @@ import math
 import os
 import shutil
 import sys
-import zipfile
 from pathlib import Path
 
 import pandas as pd
@@ -260,7 +259,7 @@ def r_text(n, decimals=1):
 
 class Report:
     """One mentor package: mentor-packages/<strategy>/<name>/ with
-    <name>.pdf, data/, images/, method/ and <name>.zip.
+    <name>.pdf, <name>.html, data/, images/ and method/ (never a zip: Sol sends the files).
 
     strategy:  the strategy folder, for example "EMA Cross"
     name:      the package folder name, "YYYY-MM-DD Short title"
@@ -594,8 +593,9 @@ class Report:
     # ---- finish
 
     def finish(self, headline=None, method_files=None):
-        """Runs out the checks, then writes the PDF, copies the method scripts,
-        makes the zip and (real packages only) adds the Reports tab headline.
+        """Runs out the checks, then writes the PDF and the HTML, copies the method
+        scripts and (real packages only) adds the Reports tab headline.
+        No zip (Sol, Dec 18): the PDF and HTML are sent as they are.
         Stops before writing anything final if any check failed.
         method_files: scripts to copy into method/ (default: the script that is running)."""
         bad = [c for c in self.checks if not c[1]]
@@ -613,13 +613,6 @@ class Report:
         print("HTML report:", html_path.name, "ok" if html_ok else "has problems (run: python3 -m html_report --check <file>)")
         for f in method_files or [sys.argv[0]]:
             shutil.copy2(os.path.expanduser(str(f)), self.path("method"))
-        zip_path = self.path(f"{self.name}.zip")
-        with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
-            for f in sorted(self.folder.rglob("*")):
-                rel = f.relative_to(self.folder)
-                if f == zip_path or rel.parts[0].startswith("_"):
-                    continue          # skip the zip itself and folders like _to_delete
-                z.write(f, Path(self.name) / rel)
         if headline and not self.test:
             add_report_headline(self.name, headline)
         print("Package ready:", self.folder, f"({self.pdf.page_no()} pages)")
