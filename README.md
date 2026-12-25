@@ -22,7 +22,7 @@ A local web page to see results, star trades for mentor review, change settings,
 - Open it: Cmd+Space, type **Zaya**
 - Or in Terminal: `zaya` then `.venv/bin/python dashboard/server.py`
 - It only runs on this Mac and stops by itself after 2 hours of no use
-- **Make mentor package** (Trades tab) asks for a name, then builds `mentor-packages/<strategy>/<date> <name>/` (PDF, images, data, and the .zip to send, all in one folder): a PDF report, every chart as a picture, and the trades as spreadsheets. Send the zip by email, text or AirDrop. Uses the fpdf2 add-on (run `uv sync` once after pulling)
+- **Make mentor package** (Trades tab) asks for a name, then builds `mentor-packages/<strategy>/<date> <name>/` (PDF, HTML, images and data, all in one folder, no zip): a PDF report, the same report as a web page that works on iPad, every chart as a picture, and the trades as spreadsheets. Send the PDF and HTML by email, text or AirDrop. Uses the fpdf2 add-on (run `uv sync` once after pulling)
 
 ## Secret keys
 Put your Alpaca PAPER keys in a file named `.env` in this folder:
