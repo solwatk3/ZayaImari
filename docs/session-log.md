@@ -8,7 +8,8 @@ Newest session at the top. Keep each entry short.
 - **Did:** Brought the project in line with the playbook (1.9, 9.5, R9). The launcher stops the old server first and asks if a job is running. "Stop and restart" uses Zaya's own Stop button code, so a batch puts your settings back before the server closes.
 - **Checks:** the launcher's server commands passed every test on a copy of the dashboard. The 3 report scripts gave the same answers before and after.
 - **Know this:** the launcher cannot tell when a mentor package is being built, so do not reopen Zaya during one. Old Dec 11 zips still hold the old paths: send the PDF, not the zip.
-- **Start next time with:** rebuild the Zaya app and run the launcher test steps, if not done yet.
+- **Tested on the Mac:** Sol rebuilt the app and all 4 launcher tests worked (open, restart, keep a job, stop a job).
+- **Start next time with:** the mentor's direction after the Nia 2.0 v1.1 result.
 
 ---
 
