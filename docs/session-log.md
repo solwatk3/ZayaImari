@@ -4,6 +4,14 @@ Newest session at the top. Keep each entry short.
 
 ---
 
+## 2026-12-24
+- **Did:** Brought the project in line with the playbook (1.9, 9.5, R9). The launcher stops the old server first and asks if a job is running. "Stop and restart" uses Zaya's own Stop button code, so a batch puts your settings back before the server closes.
+- **Checks:** the launcher's server commands passed every test on a copy of the dashboard. The 3 report scripts gave the same answers before and after.
+- **Know this:** the launcher cannot tell when a mentor package is being built, so do not reopen Zaya during one. Old Dec 11 zips still hold the old paths: send the PDF, not the zip.
+- **Start next time with:** rebuild the Zaya app and run the launcher test steps, if not done yet.
+
+---
+
 ## 2026-12-18 (later)
 - **Dashboard back-fill:** Sol found none of the Dec 8-18 tests were in the dashboard (they ran as scripts). Re-ran all 33 EMA Cross variations through the dashboard's own code (apply_variation -> ema_backtest.py -> add_history), so each is in History with settings, analysis and saved trades, and works in Compare and packaging. History now has 38 runs.
 - **Changes:** `DATA_END_DATE` setting (ema_settings.py; data_loader.load_candles takes end_date; ema_backtest passes it). Every variation now has DATA_END_DATE (2026-12-10; 1-min 2026-12-06; 2016-2020 variations 2020-12-31) so runs never download. New group "Untested years (Dec 18)" with 2 variations. `add_history(..., backfill=True)` marks re-runs; they are not counted as tweaks. New Reports tab (server list_reports / act_reports / act_open_report, `dashboard/reports.json` headlines).
